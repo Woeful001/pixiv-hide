@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Pixiv 新版小说卡片 - 本地测试夹具（按真实页面 DOM 复刻）</title>
+<style>
+  body { font: 15px/1.6 system-ui, sans-serif; margin: 24px; padding-bottom: 240px; }
+  .cardwrap { margin: 12px 0; padding: 12px 16px; border: 1px solid #d5d5dd; border-radius: 10px; }
+  .tagrow span { display: inline-block; margin-right: 8px; }
+  .tagrow a { display: inline-block; padding: 1px 8px; background: #eef2ff; border-radius: 999px; margin-right: 6px; text-decoration: none; }
+  .sidebar { margin-bottom: 16px; padding: 8px; border: 1px dashed #aaa; }
+  .preview { color: #444; }
+</style>
+</head>
+<body>
+<h1>Pixiv 新版小说卡片夹具</h1>
+
+<div class="sidebar" id="live-nav">
+  <a href="/tags/%E7%99%BE%E5%90%88/novels"><span>#百合</span></a>（侧栏标签，不是卡片，不应隐藏）
+</div>
+
+<!-- 1. 正常卡片 -->
+<div class="cardwrap"><div class="sc-68b909ed-1 eaCUYE"><div class="sc-83b38151-6 bwGURa" id="live-normal">
+  <div class="sc-83b38151-12 kaxCTP">
+    <div class="flex max-w-full items-start gap-4"><a class="sc-83b38151-16 exxQdW gtm-novel-searchpage-result-series-title" href="/novel/series/1001">穏やかな日常を書きたくて</a></div>
+    <div class="flex max-w-full items-start gap-4"><div class="charcoal-text-ellipsis sc-83b38151-13 dVwGDn" title="第一話 はじまり"><a class="sc-6e4417e3-7 sc-83b38151-14 cplRWX gtm-novel-searchpage-result-title" href="/novel/show.php?id=1001">第一話 はじまり</a></div></div>
+  </div>
+  <div aria-haspopup="true" class="sc-83b38151-9 dGNwAP"><a class="gtm-novel-searchpage-result-user" href="/users/1"><span title="作者甲"><span>作者甲</span></span></a></div>
+  <div class="sc-83b38151-1 jfuGiT"><div class="sc-83b38151-2 hdttpf">
+    <ul class="sc-83b38151-18 iTimBM tagrow">
+      <span class="sc-8b4fe43-1 sc-8b4fe43-3 cEtZF hsDPUg"><a class="sc-8b4fe43-2 hHzqCd gtm-novel-searchpage-result-tag" href="/tags/%E3%82%AA%E3%83%AA%E3%82%B8%E3%83%8A%E3%83%AB/novels">原创</a></span>
+      <span class="sc-8b4fe43-1 cEtZF"><a class="sc-83b38151-19 bdBKC gtm-novel-searchpage-result-tag" href="/tags/%E6%97%A5%E5%B8%B8/novels"><span>日常</span></a></span>
+    </ul>
+    <div class="sc-83b38151-20 fhYEUZ"><div class="flex items-start gap-4"><div class="min-w-0 flex-1 preview">穏やかな日常を書きたくて始めた物語です。</div></div></div>
+    <div class="sc-83b38151-0 hhCbhK"><div><span>2,145字</span><span>4分钟</span></div></div>
+  </div></div>
+  <div class="sc-68b909ed-6 ciiasb"><button type="button">♡</button></div>
+</div></div></div>
+
+<!-- 2. 标签含 百合（旧内置词，不再自动命中） -->
+<div class="cardwrap"><div class="sc-68b909ed-1 eaCUYE"><div class="sc-83b38151-6 bwGURa" id="live-baihe">
+  <div class="sc-83b38151-12 kaxCTP">
+    <div class="flex max-w-full items-start gap-4"><a class="gtm-novel-searchpage-result-series-title" href="/novel/series/1002">百合小説シリーズ</a></div>
+    <div class="flex max-w-full items-start gap-4"><div class="charcoal-text-ellipsis sc-83b38151-13" title="百合の話"><a class="gtm-novel-searchpage-result-title" href="/novel/show.php?id=1002">百合の話</a></div></div>
+  </div>
+  <div class="sc-83b38151-1 jfuGiT"><div class="sc-83b38151-2 hdttpf">
+    <ul class="sc-83b38151-18 iTimBM tagrow">
+      <span class="sc-8b4fe43-1 cEtZF"><a class="gtm-novel-searchpage-result-tag" href="/tags/%E3%82%AA%E3%83%AA%E3%82%B8%E3%83%8A%E3%83%AB/novels">原创</a></span>
+      <span class="sc-8b4fe43-1 cEtZF"><a class="gtm-novel-searchpage-result-tag" href="/tags/%E7%99%BE%E5%90%88/novels"><span>百合</span></a></span>
+      <span class="sc-8b4fe43-1 cEtZF"><a class="gtm-novel-searchpage-result-tag" href="/tags/%E5%B0%8F%E8%AA%AC/novels"><span>小説</span></a></span>
+    </ul>
+    <div class="sc-83b38151-20 fhYEUZ"><div class="flex items-start gap-4"><div class="min-w-0 flex-1 preview"></div></div></div>
+    <div class="sc-83b38151-0 hhCbhK"><div><span>2,618字</span><span>6分钟</span></div></div>
+  </div></div>
+</div></div></div>
+
+<!-- 3. 界面显示 yuri、链接原标签是 百合 -->
+<div class="cardwrap"><div class="sc-83b38151-6 bwGURa" id="live-baihe-href">
+  <div class="sc-83b38151-12 kaxCTP">
+    <div class="flex max-w-full items-start gap-4"><a class="gtm-novel-searchpage-result-title" href="/novel/show.php?id=1003">翻译显示测试</a></div>
+  </div>
+  <div class="sc-83b38151-1 jfuGiT"><div class="sc-83b38151-2 hdttpf">
+    <ul class="sc-83b38151-18 iTimBM tagrow">
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/%E7%99%BE%E5%90%88/novels"><span>yuri</span></a></span>
+    </ul>
+    <div class="sc-83b38151-20 fhYEUZ"><div class="flex items-start gap-4"><div class="min-w-0 flex-1 preview">这是一段正常的简介文字。</div></div></div>
+    <div class="sc-83b38151-0 hhCbhK"><div><span>1,200字</span><span>3分钟</span></div></div>
+  </div></div>
+</div></div>
+
+<!-- 4. 超长标签 + 没有简介（空预览 + 统计行 + 标题 div[title] 不应被当成简介） -->
+<div class="cardwrap"><div class="sc-83b38151-6 bwGURa" id="live-long">
+  <div class="sc-83b38151-12 kaxCTP">
+    <div class="flex max-w-full items-start gap-4"><div class="charcoal-text-ellipsis sc-83b38151-13" title="超长标签刷屏作品标题"><a class="gtm-novel-searchpage-result-title" href="/novel/show.php?id=1004">超长标签刷屏作品标题</a></div></div>
+  </div>
+  <div class="sc-83b38151-1 jfuGiT"><div class="sc-83b38151-2 hdttpf">
+    <ul class="sc-83b38151-18 iTimBM tagrow">
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/long1/novels">这是一个用于测试新版卡片超长标签屏蔽功能的第一条填充文字</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/long2/novels">这是一个用于测试新版卡片超长标签屏蔽功能的第二条填充文字</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/long3/novels">这是一个用于测试新版卡片超长标签屏蔽功能的第三条填充文字</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/long4/novels">这是一个用于测试新版卡片超长标签屏蔽功能的第四条填充文字</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/long5/novels">这是一个用于测试新版卡片超长标签屏蔽功能的第五条填充文字</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/long6/novels">这是一个用于测试新版卡片超长标签屏蔽功能的第六条填充文字</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/long7/novels">这是一个用于测试新版卡片超长标签屏蔽功能的第七条填充文字</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/long8/novels">这是一个用于测试新版卡片超长标签屏蔽功能的第八条填充文字</a></span>
+    </ul>
+    <div class="sc-83b38151-20 fhYEUZ"><div class="flex items-start gap-4"><div class="min-w-0 flex-1 preview"></div></div></div>
+    <div class="sc-83b38151-0 hhCbhK"><div><span>2,145字</span><span>4分钟</span></div></div>
+  </div></div>
+</div></div>
+
+<!-- 5. 超长标签但有真正的简介（预览节点有文字）应当保留 -->
+<div class="cardwrap"><div class="sc-83b38151-6 bwGURa" id="live-long-desc">
+  <div class="sc-83b38151-12 kaxCTP">
+    <div class="flex max-w-full items-start gap-4"><div class="charcoal-text-ellipsis sc-83b38151-13" title="有简介的长标签作品"><a class="gtm-novel-searchpage-result-title" href="/novel/show.php?id=1005">有简介的长标签作品</a></div></div>
+  </div>
+  <div class="sc-83b38151-1 jfuGiT"><div class="sc-83b38151-2 hdttpf">
+    <ul class="sc-83b38151-18 iTimBM tagrow">
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/long1/novels">这是一个用于测试新版卡片超长标签屏蔽功能的第一条填充文字</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/long2/novels">这是一个用于测试新版卡片超长标签屏蔽功能的第二条填充文字</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/long3/novels">这是一个用于测试新版卡片超长标签屏蔽功能的第三条填充文字</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/long4/novels">这是一个用于测试新版卡片超长标签屏蔽功能的第四条填充文字</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/long5/novels">这是一个用于测试新版卡片超长标签屏蔽功能的第五条填充文字</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/long6/novels">这是一个用于测试新版卡片超长标签屏蔽功能的第六条填充文字</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/long7/novels">这是一个用于测试新版卡片超长标签屏蔽功能的第七条填充文字</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/long8/novels">这是一个用于测试新版卡片超长标签屏蔽功能的第八条填充文字</a></span>
+    </ul>
+    <div class="sc-83b38151-20 fhYEUZ"><div class="flex items-start gap-4"><div class="min-w-0 flex-1 preview">这是一段真正的简介文字，长标签卡片不应被隐藏。</div></div></div>
+    <div class="sc-83b38151-0 hhCbhK"><div><span>9,999字</span><span>15分钟</span></div></div>
+  </div></div>
+</div></div>
+
+<!-- 6. 新版卡片简介含「渣翻」：旧简介黑名单已移除，应保持可见 -->
+<div class="cardwrap"><div class="sc-83b38151-6 bwGURa" id="live-desc-zafan">
+  <div class="sc-83b38151-12 kaxCTP">
+    <div class="flex max-w-full items-start gap-4"><div class="charcoal-text-ellipsis sc-83b38151-13" title="渣翻测试"><a class="gtm-novel-searchpage-result-title" href="/novel/show.php?id=1006">渣翻测试</a></div></div>
+  </div>
+  <div class="sc-83b38151-1 jfuGiT"><div class="sc-83b38151-2 hdttpf">
+    <ul class="sc-83b38151-18 iTimBM tagrow">
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/%E3%82%AA%E3%83%AA%E3%82%B8%E3%83%8A%E3%83%AB/novels">原创</a></span>
+    </ul>
+    <div class="sc-83b38151-20 fhYEUZ"><div class="flex items-start gap-4"><div class="min-w-0 flex-1 preview">本作由渣翻组翻译，这里是一段简介。</div></div></div>
+    <div class="sc-83b38151-0 hhCbhK"><div><span>2,000字</span><span>5分钟</span></div></div>
+  </div></div>
+</div></div>
+
+<!-- 7. 短词包含：添加 bl 后 BLACK 应命中 / 长简介保留 -->
+<div class="cardwrap"><div class="sc-83b38151-6 bwGURa" id="live-black">
+  <div class="sc-83b38151-12 kaxCTP">
+    <div class="flex max-w-full items-start gap-4"><div class="charcoal-text-ellipsis sc-83b38151-13" title="黑白风格测试"><a class="gtm-novel-searchpage-result-title" href="/novel/show.php?id=1007">黑白风格测试</a></div></div>
+  </div>
+  <div class="sc-83b38151-1 jfuGiT"><div class="sc-83b38151-2 hdttpf">
+    <ul class="sc-83b38151-18 iTimBM tagrow">
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/monochrome/novels">monochrome</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/BLACK/novels">BLACK</a></span>
+    </ul>
+    <div class="sc-83b38151-20 fhYEUZ"><div class="flex items-start gap-4"><div class="min-w-0 flex-1 preview">这是一段正常的简介文字。</div></div></div>
+    <div class="sc-83b38151-0 hhCbhK"><div><span>1,000字</span><span>2分钟</span></div></div>
+  </div></div>
+</div></div>
+
+<!-- 8. 新版卡片长按拉黑测试 -->
+<div class="cardwrap"><div class="sc-83b38151-6 bwGURa" id="live-longpress">
+  <div class="sc-83b38151-12 kaxCTP">
+    <div class="flex max-w-full items-start gap-4"><div class="charcoal-text-ellipsis sc-83b38151-13" title="新版长按测试作品"><a class="gtm-novel-searchpage-result-title" href="/novel/show.php?id=1008">新版长按测试作品</a></div></div>
+  </div>
+  <div class="sc-83b38151-1 jfuGiT"><div class="sc-83b38151-2 hdttpf">
+    <ul class="sc-83b38151-18 iTimBM tagrow">
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/%E3%82%AA%E3%83%AA%E3%82%B8%E3%83%8A%E3%83%AB/novels">原创</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" id="live-tag-for-longpress" href="/tags/%E5%BE%85%E6%8B%89%E9%BB%91%E6%A0%87%E7%AD%BE/novels"><span>待拉黑标签</span></a></span>
+    </ul>
+    <div class="sc-83b38151-20 fhYEUZ"><div class="flex items-start gap-4"><div class="min-w-0 flex-1 preview">这是一段正常的简介文字。</div></div></div>
+    <div class="sc-83b38151-0 hhCbhK"><div><span>1,500字</span><span>3分钟</span></div></div>
+  </div></div>
+</div></div>
+
+<!-- 9. 新版卡片：简介里 BOOTH 链接 + 贩卖话术 -->
+<div class="cardwrap"><div class="sc-83b38151-6 bwGURa" id="live-purchase-booth">
+  <div class="sc-83b38151-12 kaxCTP">
+    <div class="flex max-w-full items-start gap-4"><div class="charcoal-text-ellipsis sc-83b38151-13" title="BOOTH 推销"><a class="gtm-novel-searchpage-result-title" href="/novel/show.php?id=1009">BOOTH 推销</a></div></div>
+  </div>
+  <div class="sc-83b38151-1 jfuGiT"><div class="sc-83b38151-2 hdttpf">
+    <ul class="sc-83b38151-18 iTimBM tagrow">
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/%E3%82%AA%E3%83%AA%E3%82%B8%E3%83%8A%E3%83%AB/novels">原创</a></span>
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/%E6%97%A5%E5%B8%B8/novels"><span>日常</span></a></span>
+    </ul>
+    <div class="sc-83b38151-20 fhYEUZ"><div class="flex items-start gap-4"><div class="min-w-0 flex-1 preview"><a href="https://booth.pm/ja/items/999999">BOOTH</a>にて完全版を販売中です。ぜひご覧ください。</div></div></div>
+    <div class="sc-83b38151-0 hhCbhK"><div><span>3,000字</span><span>6分钟</span></div></div>
+  </div></div>
+</div></div>
+
+<!-- 10. 新版卡片：仅中文购买话术，无商店链接/域名（3.4 起保持可见） -->
+<div class="cardwrap"><div class="sc-83b38151-6 bwGURa" id="live-purchase-zh">
+  <div class="sc-83b38151-12 kaxCTP">
+    <div class="flex max-w-full items-start gap-4"><div class="charcoal-text-ellipsis sc-83b38151-13" title="中文购买话术"><a class="gtm-novel-searchpage-result-title" href="/novel/show.php?id=1010">中文购买话术</a></div></div>
+  </div>
+  <div class="sc-83b38151-1 jfuGiT"><div class="sc-83b38151-2 hdttpf">
+    <ul class="sc-83b38151-18 iTimBM tagrow">
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/%E6%97%A5%E5%B8%B8/novels"><span>日常</span></a></span>
+    </ul>
+    <div class="sc-83b38151-20 fhYEUZ"><div class="flex items-start gap-4"><div class="min-w-0 flex-1 preview">点击购买完整版，感谢支持！</div></div></div>
+    <div class="sc-83b38151-0 hhCbhK"><div><span>1,200字</span><span>2分钟</span></div></div>
+  </div></div>
+</div></div>
+
+<!-- 11. 新版卡片：正常剧情简介，不应误伤 -->
+<div class="cardwrap"><div class="sc-83b38151-6 bwGURa" id="live-purchase-benign">
+  <div class="sc-83b38151-12 kaxCTP">
+    <div class="flex max-w-full items-start gap-4"><div class="charcoal-text-ellipsis sc-83b38151-13" title="旧书店的日常"><a class="gtm-novel-searchpage-result-title" href="/novel/show.php?id=1011">旧书店的日常</a></div></div>
+  </div>
+  <div class="sc-83b38151-1 jfuGiT"><div class="sc-83b38151-2 hdttpf">
+    <ul class="sc-83b38151-18 iTimBM tagrow">
+      <span><a class="gtm-novel-searchpage-result-tag" href="/tags/%E6%97%A5%E5%B8%B8/novels"><span>日常</span></a></span>
+    </ul>
+    <div class="sc-83b38151-20 fhYEUZ"><div class="flex items-start gap-4"><div class="min-w-0 flex-1 preview">这是一段正常的剧情简介，主角在旧书店里度过安静的一天。</div></div></div>
+    <div class="sc-83b38151-0 hhCbhK"><div><span>1,800字</span><span>4分钟</span></div></div>
+  </div></div>
+</div></div>
+
+<script>
+  window.__lastClicked = null;
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    var a = t && t.closest ? t.closest('a') : null;
+    if (a) { window.__lastClicked = (a.id || a.textContent || '').trim(); e.preventDefault(); }
+  }, true);
+</script>
+</body>
+</html>

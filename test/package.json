@@ -1,0 +1,12 @@
+{
+  "name": "pixiv-hide-3-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node run-tests.mjs",
+    "test:live": "node smoke-live.mjs"
+  },
+  "dependencies": {
+    "puppeteer-core": "^26.1.0"
+  }
+}

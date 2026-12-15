@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>无页面数据/无 React 数据时的低速视口兜底 - 本地测试夹具</title>
+<style>
+  body { font: 15px/1.6 system-ui, sans-serif; margin: 18px; padding-bottom: 200px; }
+  .gridF { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .cardF { border: 1px solid #ccc; border-radius: 8px; padding: 8px; }
+  .cardF img { display: block; width: 100%; height: 110px; background: #ddd; }
+</style>
+</head>
+<body>
+<h1>页面没有标签数据时，只对进入视口的插画低速补取元数据</h1>
+<div class="gridF" id="fallback-art-root">
+  <div class="cardF" id="f-9901">
+    <a href="/artworks/9901"><img alt="兜底插画一" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></a>
+    <a href="/artworks/9901">没有标签 DOM、没有内嵌数据、没有页面 AJAX 的插画一</a>
+  </div>
+  <div class="cardF" id="f-9902">
+    <a href="/artworks/9902"><img alt="兜底插画二" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></a>
+    <a href="/artworks/9902">没有标签 DOM、没有内嵌数据、没有页面 AJAX 的插画二</a>
+  </div>
+</div>
+</body>
+</html>

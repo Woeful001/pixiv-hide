@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>2026 新插画搜索页（卡片 DOM 不含标签） - 本地测试夹具</title>
+<style>
+  body { font: 15px/1.6 system-ui, sans-serif; margin: 18px; padding-bottom: 220px; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .col-span-2 { border: 1px solid #ccc; border-radius: 8px; overflow: hidden; background: #fafafa; }
+  .col-span-2 img { display: block; width: 100%; height: 120px; background: #ddd; }
+  .col-span-2 a { display: block; padding: 4px 8px; text-decoration: none; color: #333; }
+</style>
+</head>
+<body>
+<h1>插画搜索结果</h1>
+<div class="grid" id="art-search-root">
+
+  <!-- 新搜索卡片：只有缩略图与作品链接，标签完全不在 DOM 中，只能从同源作品元数据取得 -->
+  <div class="col-span-2" id="s-7001">
+    <a href="/artworks/7001"><img alt="风景缩略图" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></a>
+    <a href="/artworks/7001">海边风景插画</a>
+  </div>
+
+  <div class="col-span-2" id="s-7002">
+    <a href="/artworks/7002"><img alt="待屏蔽缩略图" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></a>
+    <a href="/artworks/7002">标签含待屏蔽的插画</a>
+  </div>
+
+  <div class="col-span-2" id="s-7003">
+    <a href="/artworks/7003"><img alt="内购插画缩略图" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></a>
+    <a href="/artworks/7003">只带内购推广标签的插画</a>
+  </div>
+
+  <div class="col-span-2" id="s-7004">
+    <a href="/artworks/7004"><img alt="混合标签缩略图" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></a>
+    <a href="/artworks/7004">同时带内购标签与普通待屏蔽标签的插画</a>
+  </div>
+
+  <div class="col-span-2" id="s-7005">
+    <a href="/artworks/7005"><img alt="另一张风景缩略图" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></a>
+    <a href="/artworks/7005">另一张普通插画</a>
+  </div>
+
+</div>
+<script>
+  // 模拟 Pixiv 搜索页自身的 AJAX 请求：卡片 DOM 不含标签，但页面请求的搜索响应里带标签。
+  // 脚本只能旁路读取这个已有响应，不能自己额外发出元数据请求。
+  window.addEventListener('load', function () {
+    setTimeout(function () {
+      fetch('/ajax/search/artworks/test')
+        .then(function (r) { return r.json(); })
+        .then(function (data) { window.__testSearchData = data; });
+    }, 30);
+  });
+</script>
+</body>
+</html>
