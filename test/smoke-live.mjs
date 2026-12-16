@@ -53,7 +53,7 @@ try {
       };
     });
     console.log(JSON.stringify(info, null, 1));
-    const ok = info.scriptVersion === '4.8.3' && info.userTags.includes('百合') && info.hiddenCount > 0 && info.hidden.every(h => String(h.reason).length > 0) && info.visibleBaiheAnchorsInVisibleCards === 0;
+    const ok = info.scriptVersion === '4.8.4' && info.userTags.includes('百合') && info.hiddenCount > 0 && info.hidden.every(h => String(h.reason).length > 0) && info.visibleBaiheAnchorsInVisibleCards === 0;
     console.log(ok ? 'LIVE SMOKE PASSED' : 'LIVE SMOKE FAILED');
     if (!ok) process.exitCode = 1;
   }
