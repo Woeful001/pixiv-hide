@@ -213,9 +213,11 @@
   ✓ 小说全文/卡内链接含 http(s) 即隐藏（不区分是否商店域名）：p-aifadian-text-domain（购买推销：http）
   ✓ 小说全文/卡内链接含 http(s) 即隐藏（不区分是否商店域名）：p-booth-subdomain（购买推销：http）
   ✓ 小说全文/卡内链接含 http(s) 即隐藏（不区分是否商店域名）：p-fake-domain（购买推销：http）
-  ✓ 小说 http 一刀切：不含 http 的无害文字/裸域名返回空
+  ✓ 小说全文/卡内链接含 http(s) 即隐藏（不区分是否商店域名）：p-obfuscated-http-text（购买推销：http）
+  ✓ 小说全文/卡内链接含 http(s) 即隐藏（不区分是否商店域名）：p-obfuscated-mega-body（购买推销：http）
+  ✓ 小说 http 一刀切：不含 http 的无害文字/裸域名/中英混排返回空
   ✓ 小说 http 一刀切：全文出现 http 或任意 http(s) 链接即命中
-  ✓ 插画不因任何 http、BOOTH/爱发电链接或商店文字域名被购买过滤隐藏
+  ✓ 插画不因任何 http、内购/商店链接、被干扰字拆开的网盘链接被购买过滤隐藏
   ✓ 插画购买过滤对伪装域名与普通/查询参数链接一律返回空
   ✓ 购买过滤页无运行时错误
 
