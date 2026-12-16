@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pixiv 标签屏蔽
 // @namespace    https://github.com/woeful001/pixiv-hide
-// @version      4.8.3
+// @version      4.8.4
 // @description  仅手机端运行（PC 桌面浏览器不启用）：隐藏含自定义关键词的小说/插画标签、含 http 链接的小说、刷屏无简介长标签；悬浮球可拖动，长按或选中长串自动拆词批量拉黑
 // @author       woeful001 (modified from elpsycongroo)
 // @license      MIT
@@ -19,12 +19,13 @@
 (function () {
   'use strict';
 
-  const VERSION = '4.8.3';
+  const VERSION = '4.8.4';
   const UI_HOST_ID = 'pixiv-hide-ui-3';
   const HIDE_STYLE_ID = 'pixiv-hide-3-page-style';
   const USER_TAGS_KEY = 'pixiv-hide-3.userTags';
   const FAB_POS_KEY = 'pixiv-hide-3.fabPos';
   const ARTWORK_INTERVAL_KEY = 'pixiv-hide-3.metaIntervalMs';
+  const TAGS_COLLAPSED_KEY = 'pixiv-hide-3.tagsCollapsed';
 
   // 仅手机端运行：m/touch 域名直接启用；www/pixiv 上只有手机 UA 才启用，其余直接退出。
   const pageHost = String(location.hostname || '').toLowerCase();
@@ -1040,14 +1041,17 @@
     .fab{position:fixed;right:14px;bottom:88px;width:36px;height:36px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(28,28,36,.78);color:#fff;font:16px/34px system-ui,sans-serif;text-align:center;cursor:grab;opacity:.5;transition:opacity .15s;pointer-events:auto;backdrop-filter:blur(6px);z-index:2;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
     .fab:hover{opacity:1}
     .fab.dragging{cursor:grabbing;opacity:1;transition:none}
-    .panel{position:fixed;right:14px;bottom:132px;width:min(304px,calc(100vw - 28px));max-height:min(64vh,540px);overflow:auto;background:#17171c;color:#e9e9ee;border:1px solid #35353f;border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.5);padding:12px 12px 10px;font:13px/1.5 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;pointer-events:auto;z-index:3}
-    .panel-head{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+    .panel{position:fixed;right:14px;bottom:132px;width:min(304px,calc(100vw - 28px));max-height:min(64vh,540px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:#17171c;color:#e9e9ee;border:1px solid #35353f;border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.5);padding:0 12px 10px;font:13px/1.5 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;pointer-events:auto;z-index:3}
+    .panel-head{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:6px;margin:0 -12px 4px;padding:12px 12px 8px;background:#17171c;border-bottom:1px solid #2c2c37;border-radius:14px 14px 0 0}
     .panel-title{font-weight:700;font-size:14px;color:#fff}
     .panel-ver{font-size:11px;color:#8b8b98;margin-right:auto}
     .icon-btn{background:transparent;border:0;color:#9a9aa8;font-size:14px;line-height:1;padding:2px 4px;cursor:pointer;border-radius:6px}
     .icon-btn:hover{color:#fff;background:#2a2a33}
     .panel-hint{color:#9a9aa8;font-size:12px;line-height:1.55;margin-bottom:10px}
     .panel-sec{font-size:12px;color:#b9b9c6;font-weight:600;margin:10px 0 6px}
+    .panel-sec-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .tags-toggle{border:1px solid #3c3c4b;background:#24242e;color:#c9c9d6;border-radius:6px;padding:1px 7px;font:11px/1.5 inherit;font-weight:500;cursor:pointer;white-space:nowrap}
+    .tags-toggle:hover{color:#fff;border-color:#555568;background:#2c2c38}
     .count{color:#7d7d8c;font-weight:400}
     .chips{display:flex;flex-wrap:wrap;gap:6px}
     .chip{display:inline-flex;align-items:center;gap:3px;max-width:100%;padding:2px 4px 2px 9px;border-radius:999px;background:#2a2a35;border:1px solid #3c3c4b;color:#ededf2;font-size:12px;line-height:1.5}
@@ -1085,7 +1089,7 @@
     '<div id="ph-panel" class="panel" hidden>',
     '  <div class="panel-head"><span class="panel-title">标签黑名单</span><span class="panel-ver">v' + VERSION + '</span><button id="ph-close" class="icon-btn" type="button" aria-label="关闭">✕</button></div>',
     '  <div class="panel-hint">长按任意标签，或选中标签文字后点「拉黑」。标签包含关键词即隐藏；点 × 可移除。</div>',
-    '  <div class="panel-sec">自定义 <span id="ph-user-count" class="count"></span></div>',
+    '  <div class="panel-sec panel-sec-row"><span>自定义 <span id="ph-user-count" class="count"></span></span><button id="ph-tags-toggle" class="tags-toggle" type="button" aria-controls="ph-user-tags" aria-expanded="true">收起</button></div>',
     '  <div id="ph-user-tags" class="chips"></div>',
     '  <div class="panel-setting">',
     '    <label class="setting-label" for="ph-artwork-interval">插画轮询间隔</label>',
@@ -1105,6 +1109,23 @@
   let fabDrag = null;
   let suppressFabClick = false;
   let suppressFabClickTimer = 0;
+  let tagsCollapsed = false;
+  try { tagsCollapsed = localStorage.getItem(TAGS_COLLAPSED_KEY) === '1'; } catch (e) { /* ignore */ }
+
+  function applyTagsCollapsedState() {
+    if (!ui) return;
+    ui.userTagsEl.hidden = tagsCollapsed;
+    ui.tagsToggle.textContent = tagsCollapsed ? '展开' : '收起';
+    ui.tagsToggle.setAttribute('aria-expanded', tagsCollapsed ? 'false' : 'true');
+    ui.tagsToggle.setAttribute('aria-label', tagsCollapsed ? '展开自定义标签' : '收起自定义标签');
+    ui.tagsToggle.title = tagsCollapsed ? '展开自定义标签' : '收起自定义标签';
+  }
+
+  function setTagsCollapsed(collapsed) {
+    tagsCollapsed = !!collapsed;
+    try { localStorage.setItem(TAGS_COLLAPSED_KEY, tagsCollapsed ? '1' : '0'); } catch (e) { /* ignore */ }
+    applyTagsCollapsedState();
+  }
 
   function clampFabPosition(left, top) {
     const rect = ui.fab.getBoundingClientRect();
@@ -1204,7 +1225,7 @@
     ui = {
       host: host, root: root,
       fab: q('ph-fab'), panel: q('ph-panel'), close: q('ph-close'),
-      userTagsEl: q('ph-user-tags'), userCount: q('ph-user-count'),
+      userTagsEl: q('ph-user-tags'), userCount: q('ph-user-count'), tagsToggle: q('ph-tags-toggle'),
       metaInterval: q('ph-artwork-interval'), metaSave: q('ph-artwork-interval-save'),
       input: q('ph-input'), addBtn: q('ph-add-btn'), clearBtn: q('ph-clear'), rescanBtn: q('ph-rescan'),
       pill: q('ph-pill'), pillLabel: q('ph-pill-label'),
@@ -1227,6 +1248,10 @@
     window.addEventListener('pointercancel', onFabPointerCancel);
     window.addEventListener('resize', keepFabInViewport);
     ui.close.addEventListener('click', function () { togglePanel(false); });
+    ui.tagsToggle.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      setTagsCollapsed(!tagsCollapsed);
+    });
     ui.rescanBtn.addEventListener('click', function () { unhideAll(); rescan(); showToast('已重新扫描页面'); });
     ui.clearBtn.addEventListener('click', function () { clearUserTags(); });
     ui.metaSave.addEventListener('click', function () { saveArtworkIntervalFromInput(); });
@@ -1340,6 +1365,7 @@
       userTags.forEach(function (t) { ui.userTagsEl.appendChild(makeChip(t)); });
     }
     ui.userCount.textContent = userTags.length ? '· ' + userTags.length : '';
+    applyTagsCollapsedState();
   }
 
   function showToast(text, action) {
