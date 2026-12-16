@@ -100,7 +100,7 @@ try {
   page.on('console', msg => { if (msg.type() === 'error') pageErrors.push('console.error: ' + msg.text()); });
   await page.evaluateOnNewDocument(script);
   await page.goto(URL, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.2');
+  await page.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
   await sleep(150);
 
   const state = id => page.evaluate(id => {
@@ -125,7 +125,7 @@ try {
   // ---------- 0. 元数据 ----------
   section('0. 脚本元数据 / 语法');
   check('只有一个 UserScript 元数据块', (script.match(/\/\/ ==UserScript==/g) || []).length === 1);
-  check('@name 精确为「Pixiv 标签屏蔽」且不带版本后缀', /^\/\/ @name\s+Pixiv 标签屏蔽\s*$/m.test(script) && /^\/\/ @version\s+4\.8\.2\s*$/m.test(script));
+  check('@name 精确为「Pixiv 标签屏蔽」且不带版本后缀', /^\/\/ @name\s+Pixiv 标签屏蔽\s*$/m.test(script) && /^\/\/ @version\s+4\.8\.3\s*$/m.test(script));
   check('只匹配 Pixiv 域名（不再注入所有网站）', /@match\s+https:\/\/www\.pixiv\.net\/\*/.test(script) && !/@match\s+https:\/\/\*\/\*/.test(script));
   check('同时匹配手机端 m.pixiv.net / touch.pixiv.net', /@match\s+https:\/\/m\.pixiv\.net\/\*/.test(script) && /@match\s+https:\/\/touch\.pixiv\.net\/\*/.test(script));
   check('无外部 @require / 无 GM 提权依赖', !/@require|@connect|GM_/.test(script));
@@ -668,7 +668,7 @@ try {
   check('拖到视口之外会被夹在可视区域边缘', fb.left + fb.width <= bounds.vw - 4 + 1 && fb.top + fb.height <= bounds.vh - 4 + 1 && fb.left >= 4 - 1 && fb.top >= 4 - 1, { fb, bounds });
 
   await page.reload({ waitUntil: 'load' });
-  await page.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.2');
+  await page.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
   await sleep(280);
   const fbReload = await fabState();
   const savedAfterClamp = await page.evaluate(() => JSON.parse(localStorage.getItem('pixiv-hide-3.fabPos') || 'null'));
@@ -683,7 +683,7 @@ try {
   check('API 添加「持久标签」后卡片隐藏', added === true && s && !s.visible && s.reason === '标签：持久标签', s);
   await page.evaluate(() => { const el = document.querySelector('#card-persist'); if (el) el.scrollIntoView({ block: 'center' }); });
   await page.reload({ waitUntil: 'load' });
-  await page.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.2');
+  await page.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
   await sleep(250);
   check('刷新后自定义列表保持', JSON.stringify(await users()) === JSON.stringify(['持久标签']), await users());
   s = await state('card-persist');
@@ -698,7 +698,7 @@ try {
   const page2 = await browser.newPage();
   await page2.evaluateOnNewDocument(script);
   await page2.goto(URL, { waitUntil: 'load' });
-  await page2.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.2');
+  await page2.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
   await page2.evaluate(() => window.__pixivHide.addTag('跨页标签'));
   let synced = true;
   try {
@@ -721,7 +721,7 @@ try {
   lp.on('console', msg => { if (msg.type() === 'error') liveErrors.push('console.error: ' + msg.text()); });
   await lp.evaluateOnNewDocument(script);
   await lp.goto(URL + 'live/tags/%E7%99%BE%E5%90%88/novels', { waitUntil: 'load' });
-  await lp.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.2');
+  await lp.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
   await sleep(250);
   const liveState = id => lp.evaluate(id => {
     const el = document.getElementById(id);
@@ -802,7 +802,7 @@ try {
   const sp = await browser.newPage();
   await sp.evaluateOnNewDocument(script);
   await sp.goto(URL + 'live-sparse/tags/%E7%99%BE%E5%90%88/novels', { waitUntil: 'load' });
-  await sp.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.2');
+  await sp.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
   await sleep(250);
   const sparse = await sp.evaluate(() => {
     const root = document.getElementById('sparse-root');
@@ -828,7 +828,7 @@ try {
   pp.on('console', msg => { if (msg.type() === 'error') purchaseErrors.push('console.error: ' + msg.text()); });
   await pp.evaluateOnNewDocument(script);
   await pp.goto(URL + 'purchase/tags/test/novels', { waitUntil: 'load' });
-  await pp.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.2');
+  await pp.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
   await sleep(250);
   const pstate = id => pp.evaluate(id => {
     const el = document.getElementById(id);
@@ -840,7 +840,7 @@ try {
     const ps = await pstate(id);
     check('小说全文和链接都没有 http，保持可见：' + id, ps && ps.visible, ps);
   }
-  const novelHttpHidden = ['p-booth-href', 'p-link-in-card', 'p-aifadian-href', 'p-aifadian-text-domain', 'p-booth-subdomain', 'p-fake-domain'];
+  const novelHttpHidden = ['p-booth-href', 'p-link-in-card', 'p-aifadian-href', 'p-aifadian-text-domain', 'p-booth-subdomain', 'p-fake-domain', 'p-obfuscated-http-text', 'p-obfuscated-mega-body'];
   for (const id of novelHttpHidden) {
     const ps = await pstate(id);
     check('小说全文/卡内链接含 http(s) 即隐藏（不区分是否商店域名）：' + id + '（' + (ps && ps.reason) + '）', ps && !ps.visible && ps.hidden && ps.reason === '购买推销：http', ps);
@@ -862,7 +862,11 @@ try {
     queryOnlyHref: window.__pixivHide.purchaseHit('点这里', ['https://example.com/redirect?to=https://booth.pm']),
     plainHttp: window.__pixivHide.purchaseHit('详情见 http 开头的链接'),
     httpsText: window.__pixivHide.purchaseHit('请看 https://example.com/foo'),
+    obfuscatedHmiko: window.__pixivHide.purchaseHit('【网盘链接】htt去ps://hm掉iko.c中om/p/11文020'),
+    obfuscatedMega: window.__pixivHide.purchaseHit('【网盘链接】htt去ps://me掉ga.nz/fi中le/Tx4文VkBJS'),
+    mixedWithoutHttp: window.__pixivHide.purchaseHit('这是一个 test 文本，只有 hm 和 iko 等英文字符。'),
     illusPlainHttp: window.__pixivHide.purchaseHit('普通外链 https://example.com/foo', [], true),
+    illusObfuscated: window.__pixivHide.purchaseHit('【网盘链接】htt去ps://hm掉iko.c中om/p/11文020', [], true),
     illusNonShopHref: window.__pixivHide.purchaseHit('详情请点这里', ['https://example.com/foo'], true),
     illusBoothHref: window.__pixivHide.purchaseHit('详情请点这里', ['https://booth.pm/ja/items/1'], true),
     illusAifadianHref: window.__pixivHide.purchaseHit('支持作者', ['https://afdian.com/a/creator'], true),
@@ -871,9 +875,9 @@ try {
     illusFakeText: window.__pixivHide.purchaseHit('参考 https://booth.pm.evil.example/item 和 https://notbooth.pm/item', [], true),
     illusQueryHref: window.__pixivHide.purchaseHit('点这里', ['https://example.com/redirect?to=https://booth.pm'], true)
   }));
-  check('小说 http 一刀切：不含 http 的无害文字/裸域名返回空', ph.empty === '' && ph.emptyEnglish === '' && ph.fanboxText === '' && ph.dmmText === '' && ph.textDomain === '' && ph.zhText === '' && ph.aifadianName === '' && ph.aifadianTextDomain === '' && ph.uppercaseTextDomain === '', ph);
-  check('小说 http 一刀切：全文出现 http 或任意 http(s) 链接即命中', ph.href === 'http' && ph.plainHttp === 'http' && ph.httpsText === 'http' && ph.aifadianHref === 'http' && ph.subdomainHref === 'http' && ph.fakeTextDomain === 'http' && ph.queryOnlyHref === 'http', ph);
-  check('插画不因任何 http、BOOTH/爱发电链接或商店文字域名被购买过滤隐藏', ph.illusPlainHttp === '' && ph.illusNonShopHref === '' && ph.illusBoothHref === '' && ph.illusAifadianHref === '' && ph.illusAifadianText === '' && ph.illusSubdomainText === '', ph);
+  check('小说 http 一刀切：不含 http 的无害文字/裸域名/中英混排返回空', ph.empty === '' && ph.emptyEnglish === '' && ph.fanboxText === '' && ph.dmmText === '' && ph.textDomain === '' && ph.zhText === '' && ph.aifadianName === '' && ph.aifadianTextDomain === '' && ph.uppercaseTextDomain === '' && ph.mixedWithoutHttp === '', ph);
+  check('小说 http 一刀切：全文出现 http 或任意 http(s) 链接即命中', ph.href === 'http' && ph.plainHttp === 'http' && ph.httpsText === 'http' && ph.aifadianHref === 'http' && ph.subdomainHref === 'http' && ph.fakeTextDomain === 'http' && ph.queryOnlyHref === 'http' && ph.obfuscatedHmiko === 'http' && ph.obfuscatedMega === 'http', ph);
+  check('插画不因任何 http、内购/商店链接、被干扰字拆开的网盘链接被购买过滤隐藏', ph.illusPlainHttp === '' && ph.illusNonShopHref === '' && ph.illusBoothHref === '' && ph.illusAifadianHref === '' && ph.illusAifadianText === '' && ph.illusSubdomainText === '' && ph.illusObfuscated === '', ph);
   check('插画购买过滤对伪装域名与普通/查询参数链接一律返回空', ph.illusFakeText === '' && ph.illusQueryHref === '', ph);
   check('购买过滤页无运行时错误', purchaseErrors.length === 0, purchaseErrors);
   await pp.close();
@@ -886,7 +890,7 @@ try {
   mp.on('console', msg => { if (msg.type() === 'error') modernErrors.push('console.error: ' + msg.text()); });
   await mp.evaluateOnNewDocument(script);
   await mp.goto(URL + 'modern/tags/test/novels', { waitUntil: 'load' });
-  await mp.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.2');
+  await mp.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
   await sleep(350);
   const modernState = id => mp.evaluate(id => {
     const el = document.getElementById(id);
@@ -901,7 +905,7 @@ try {
   let ms = await modernState('modern-domain');
   check('改版小说卡片：全文/链接含 http(s) 即隐藏', ms && !ms.visible && ms.reason === '购买推销：http', ms);
   let diag = await mp.evaluate(() => window.__pixivHide.diagnose());
-  check('诊断接口识别出 5 张通用卡片并统计隐藏原因（小说 http）', diag.version === '4.8.2' && diag.cards === 5 && diag.genericCards === 5 && diag.hiddenCards === 1 && diag.reasons['购买推销：http'] === 1 && Object.keys(diag.reasons).length === 1 && diag.hideStyleReady === true && !('language' in diag) && !('languageFilter' in diag), diag);
+  check('诊断接口识别出 5 张通用卡片并统计隐藏原因（小说 http）', diag.version === '4.8.3' && diag.cards === 5 && diag.genericCards === 5 && diag.hiddenCards === 1 && diag.reasons['购买推销：http'] === 1 && Object.keys(diag.reasons).length === 1 && diag.hideStyleReady === true && !('language' in diag) && !('languageFilter' in diag), diag);
   check('静态通用卡片内容不误隐藏侧栏标签', (await mp.evaluate(() => getComputedStyle(document.getElementById('modern-sidebar')).display)) !== 'none' && !(await mp.evaluate(() => document.getElementById('modern-sidebar').dataset.phHidden === '1')));
 
   check('给改版卡片添加关键词「屏蔽」成功', (await mp.evaluate(() => window.__pixivHide.addTag('屏蔽'))) === true);
@@ -951,7 +955,7 @@ try {
   ap.on('console', msg => { if (msg.type() === 'error') artErrors.push('console.error: ' + msg.text()); });
   await ap.evaluateOnNewDocument(script);
   await ap.goto(URL + 'illustration/artworks', { waitUntil: 'load' });
-  await ap.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.2');
+  await ap.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
   await sleep(300);
   const artState = id => ap.evaluate(id => {
     const el = document.getElementById(id);
@@ -1006,7 +1010,7 @@ try {
   await sleep(160);
   check('列表页上关键词「屏蔽」会隐藏对应插画', (await artState('art-normal-black')).hidden === true);
   await ap.goto(URL + 'artworks/7002', { waitUntil: 'load' });
-  await ap.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.2');
+  await ap.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
   await sleep(320);
   const detailState = () => ap.evaluate(() => {
     const el = document.getElementById('detail-main');
@@ -1054,7 +1058,7 @@ try {
   spg.on('console', msg => { if (msg.type() === 'error') searchErrors.push('console.error: ' + msg.text()); });
   await spg.evaluateOnNewDocument(script);
   await spg.goto(URL + 'art-search/artworks', { waitUntil: 'load' });
-  await spg.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.2');
+  await spg.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
   await sleep(320);
   const sState = id => spg.evaluate(id => {
     const el = document.getElementById(id);
@@ -1114,7 +1118,7 @@ try {
   await sleep(180);
   check('复用内存缓存时再次隐藏命中插画，不新增任何请求', (await sState('s-7002')).hidden === true && (await sState('s-7004')).hidden === true && ['7001', '7002', '7003', '7004', '7005'].every(id => !artworkApiHits[id]) && searchApiHits.count === searchHitsBefore);
   await spg.goto(URL + 'artworks/7001', { waitUntil: 'load' });
-  await spg.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.2');
+  await spg.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
   await sleep(320);
   const detailSearchInfo = await spg.evaluate(() => ({
     path: location.pathname,
@@ -1138,7 +1142,7 @@ try {
   const searchHitsBeforeReact = searchApiHits.count;
   await rpg.evaluateOnNewDocument(script);
   await rpg.goto(URL + 'art-react/artworks', { waitUntil: 'load' });
-  await rpg.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.2');
+  await rpg.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
   await sleep(320);
   const rState = id => rpg.evaluate(id => {
     const el = document.getElementById(id);
@@ -1175,7 +1179,7 @@ try {
   fpg.on('console', msg => { if (msg.type() === 'error') fallbackErrors.push('console.error: ' + msg.text()); });
   await fpg.evaluateOnNewDocument(script);
   await fpg.goto(URL + 'art-fallback/artworks', { waitUntil: 'load' });
-  await fpg.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.2');
+  await fpg.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
   await sleep(320);
   const fState = id => fpg.evaluate(id => {
     const el = document.getElementById(id);
@@ -1240,7 +1244,7 @@ try {
   await pcReal.close();
 
   const mw = await openGuardPage('https://www.pixiv.net/novel/', 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36');
-  await mw.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.2');
+  await mw.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
   await sleep(300);
   const mwInfo = await mw.evaluate(() => ({
     host: location.hostname,
@@ -1248,11 +1252,11 @@ try {
     hidden: document.querySelectorAll('[data-ph-hidden]').length,
     domainHidden: document.getElementById('modern-domain').dataset.phReason || ''
   }));
-  check('手机 UA 访问 www.pixiv.net 仍正常运行并隐藏含 http(s) 的小说卡片', mwInfo.host === 'www.pixiv.net' && mwInfo.version === '4.8.2' && mwInfo.hidden === 1 && mwInfo.domainHidden === '购买推销：http', mwInfo);
+  check('手机 UA 访问 www.pixiv.net 仍正常运行并隐藏含 http(s) 的小说卡片', mwInfo.host === 'www.pixiv.net' && mwInfo.version === '4.8.3' && mwInfo.hidden === 1 && mwInfo.domainHidden === '购买推销：http', mwInfo);
   await mw.close();
 
   const mh = await openGuardPage('https://m.pixiv.net/novel/');
-  await mh.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.2');
+  await mh.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
   await sleep(300);
   const mhInfo = await mh.evaluate(() => ({
     host: location.hostname,
@@ -1260,7 +1264,7 @@ try {
     hidden: document.querySelectorAll('[data-ph-hidden]').length,
     domainHidden: document.getElementById('modern-domain').dataset.phReason || ''
   }));
-  check('m.pixiv.net 移动域名直接启用脚本', mhInfo.host === 'm.pixiv.net' && mhInfo.version === '4.8.2' && mhInfo.hidden === 1 && mhInfo.domainHidden === '购买推销：http', mhInfo);
+  check('m.pixiv.net 移动域名直接启用脚本', mhInfo.host === 'm.pixiv.net' && mhInfo.version === '4.8.3' && mhInfo.hidden === 1 && mhInfo.domainHidden === '购买推销：http', mhInfo);
   await mh.close();
 
   // ---------- 9. 错误收集 ----------
