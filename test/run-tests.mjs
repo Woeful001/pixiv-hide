@@ -100,7 +100,7 @@ try {
   page.on('console', msg => { if (msg.type() === 'error') pageErrors.push('console.error: ' + msg.text()); });
   await page.evaluateOnNewDocument(script);
   await page.goto(URL, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
+  await page.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.4');
   await sleep(150);
 
   const state = id => page.evaluate(id => {
@@ -125,7 +125,7 @@ try {
   // ---------- 0. 元数据 ----------
   section('0. 脚本元数据 / 语法');
   check('只有一个 UserScript 元数据块', (script.match(/\/\/ ==UserScript==/g) || []).length === 1);
-  check('@name 精确为「Pixiv 标签屏蔽」且不带版本后缀', /^\/\/ @name\s+Pixiv 标签屏蔽\s*$/m.test(script) && /^\/\/ @version\s+4\.8\.3\s*$/m.test(script));
+  check('@name 精确为「Pixiv 标签屏蔽」且不带版本后缀', /^\/\/ @name\s+Pixiv 标签屏蔽\s*$/m.test(script) && /^\/\/ @version\s+4\.8\.4\s*$/m.test(script));
   check('只匹配 Pixiv 域名（不再注入所有网站）', /@match\s+https:\/\/www\.pixiv\.net\/\*/.test(script) && !/@match\s+https:\/\/\*\/\*/.test(script));
   check('同时匹配手机端 m.pixiv.net / touch.pixiv.net', /@match\s+https:\/\/m\.pixiv\.net\/\*/.test(script) && /@match\s+https:\/\/touch\.pixiv\.net\/\*/.test(script));
   check('无外部 @require / 无 GM 提权依赖', !/@require|@connect|GM_/.test(script));
@@ -667,12 +667,109 @@ try {
   fb = await fabState();
   check('拖到视口之外会被夹在可视区域边缘', fb.left + fb.width <= bounds.vw - 4 + 1 && fb.top + fb.height <= bounds.vh - 4 + 1 && fb.left >= 4 - 1 && fb.top >= 4 - 1, { fb, bounds });
 
+  // ---------- 6.6 自定义标签过多时的面板滚动与折叠 ----------
+  section('6.6 面板标题固定、滚动不带动页面、自定义标签折叠');
+  const manyPanelTags = Array.from({ length: 60 }, (_, i) => '折叠测试' + String(i).padStart(2, '0'));
+  await page.evaluate(tags => {
+    window.scrollTo(0, 0);
+    tags.forEach(t => window.__pixivHide.addTag(t));
+  }, manyPanelTags);
+  await sleep(260);
+  await page.evaluate(() => document.getElementById('pixiv-hide-ui-3').shadowRoot.getElementById('ph-fab').click());
+  await sleep(160);
+  const panelMetrics = () => page.evaluate(() => {
+    const sh = document.getElementById('pixiv-hide-ui-3').shadowRoot;
+    const panel = sh.getElementById('ph-panel');
+    const head = sh.querySelector('.panel-head');
+    const close = sh.getElementById('ph-close');
+    const tags = sh.getElementById('ph-user-tags');
+    const toggle = sh.getElementById('ph-tags-toggle');
+    const pr = panel.getBoundingClientRect();
+    const hr = head.getBoundingClientRect();
+    const cr = close.getBoundingClientRect();
+    const pcs = getComputedStyle(panel);
+    const hcs = getComputedStyle(head);
+    const tcs = getComputedStyle(tags);
+    return {
+      hidden: panel.hidden, scrollTop: panel.scrollTop, scrollHeight: panel.scrollHeight, clientHeight: panel.clientHeight,
+      overflowY: pcs.overflowY, overscrollY: pcs.overscrollBehaviorY || pcs.overscrollBehavior, touchScrolling: pcs.webkitOverflowScrolling,
+      headPosition: hcs.position, panelTop: pr.top, headTop: hr.top, headBottom: hr.bottom,
+      closeTop: cr.top, closeBottom: cr.bottom, closeRight: cr.right, panelRight: pr.right,
+      windowY: window.scrollY, docHeight: document.documentElement.scrollHeight,
+      tagsHidden: tags.hidden || tcs.display === 'none', tagsDisplay: tcs.display,
+      chipCount: tags.querySelectorAll('.chip').length, countText: sh.getElementById('ph-user-count').textContent,
+      toggleText: toggle.textContent, toggleExpanded: toggle.getAttribute('aria-expanded'), toggleLabel: toggle.getAttribute('aria-label'),
+      stored: localStorage.getItem('pixiv-hide-3.tagsCollapsed')
+    };
+  });
+  let pm = await panelMetrics();
+  check('自定义标签很多时面板可独立纵向滚动，顶部标题栏保持 sticky', !pm.hidden && pm.scrollHeight > pm.clientHeight + 100 && pm.overflowY === 'auto' && pm.overscrollY === 'contain' && pm.headPosition === 'sticky' && pm.chipCount === 60 && pm.countText.includes('60'), pm);
+  const initialHeadTop = pm.headTop;
+  const initialCloseTop = pm.closeTop;
+  const closeCenter = { x: (pm.closeRight - 10), y: (pm.closeTop + pm.closeBottom) / 2 };
+  await page.mouse.move(closeCenter.x, closeCenter.y);
+  await page.mouse.wheel({ deltaY: 900 });
+  await sleep(220);
+  pm = await panelMetrics();
+  check('在右上角关闭按钮附近下滑只滚动面板内容，不带动底层页面', pm.scrollTop > 0 && pm.windowY === 0 && Math.abs(pm.headTop - initialHeadTop) <= 1 && Math.abs(pm.closeTop - initialCloseTop) <= 1, { initialHeadTop, initialCloseTop, pm });
+  check('滚到列表底部时右上角关闭按钮仍固定在原位', Math.abs(pm.headTop - pm.panelTop - 1) <= 2 && pm.closeTop >= pm.panelTop && pm.closeBottom <= pm.headBottom + 1 && pm.closeRight <= pm.panelRight, { before: pm.headTop, after: pm.headTop, pm });
+  const headerTopSticky = pm.headTop;
+  await page.mouse.wheel({ deltaY: 20000 });
+  await sleep(320);
+  pm = await panelMetrics();
+  check('到达面板底部后继续下滑不穿透到页面，页头与关闭按钮不跟随移走', pm.scrollTop > 0 && pm.scrollTop + pm.clientHeight >= pm.scrollHeight - 2 && pm.windowY === 0 && Math.abs(pm.headTop - headerTopSticky) <= 1 && pm.closeTop >= pm.panelTop && pm.closeBottom <= pm.headBottom + 1, pm);
+  const collapsed = await page.evaluate(() => {
+    const sh = document.getElementById('pixiv-hide-ui-3').shadowRoot;
+    const toggle = sh.getElementById('ph-tags-toggle');
+    toggle.click();
+    const tags = sh.getElementById('ph-user-tags');
+    const panel = sh.getElementById('ph-panel');
+    return {
+      hidden: tags.hidden, display: getComputedStyle(tags).display, chips: tags.querySelectorAll('.chip').length,
+      count: sh.getElementById('ph-user-count').textContent, toggleText: toggle.textContent,
+      expanded: toggle.getAttribute('aria-expanded'), label: toggle.getAttribute('aria-label'),
+      stored: localStorage.getItem('pixiv-hide-3.tagsCollapsed'), panelHeight: panel.getBoundingClientRect().height
+    };
+  });
+  check('点“收起”隐藏自定义标签列表但保留数量，按钮变为“展开”并持久化', collapsed.hidden === true && collapsed.display === 'none' && collapsed.chips === 60 && collapsed.count.includes('60') && collapsed.toggleText === '展开' && collapsed.expanded === 'false' && collapsed.label.includes('展开') && collapsed.stored === '1' && collapsed.panelHeight < pm.clientHeight - 100, collapsed);
+  const collapsedRefresh = await page.evaluate(() => {
+    window.__pixivHide.addTag('折叠期间新增');
+    const sh = document.getElementById('pixiv-hide-ui-3').shadowRoot;
+    const tags = sh.getElementById('ph-user-tags');
+    const toggle = sh.getElementById('ph-tags-toggle');
+    const whileCollapsed = { hidden: tags.hidden, count: sh.getElementById('ph-user-count').textContent, text: toggle.textContent };
+    window.__pixivHide.removeTag('折叠期间新增');
+    toggle.click();
+    const expanded = { hidden: tags.hidden, display: getComputedStyle(tags).display, chips: tags.querySelectorAll('.chip').length, text: toggle.textContent, expanded: toggle.getAttribute('aria-expanded'), stored: localStorage.getItem('pixiv-hide-3.tagsCollapsed') };
+    toggle.click();
+    return { whileCollapsed, expanded, recollapsed: tags.hidden && toggle.textContent === '展开' };
+  });
+  check('折叠期间列表刷新仍保持收起，点“展开”恢复全部标签并更新状态', collapsedRefresh.whileCollapsed.hidden === true && collapsedRefresh.whileCollapsed.count.includes('61') && collapsedRefresh.whileCollapsed.text === '展开' && collapsedRefresh.expanded.hidden === false && collapsedRefresh.expanded.display === 'flex' && collapsedRefresh.expanded.chips === 60 && collapsedRefresh.expanded.text === '收起' && collapsedRefresh.expanded.expanded === 'true' && collapsedRefresh.expanded.stored === '0' && collapsedRefresh.recollapsed === true, collapsedRefresh);
+
   await page.reload({ waitUntil: 'load' });
-  await page.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
+  await page.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.4');
   await sleep(280);
   const fbReload = await fabState();
   const savedAfterClamp = await page.evaluate(() => JSON.parse(localStorage.getItem('pixiv-hide-3.fabPos') || 'null'));
   check('刷新后从 localStorage 恢复上次拖动位置', savedAfterClamp && Math.abs(fbReload.left - savedAfterClamp.x) <= 2 && Math.abs(fbReload.top - savedAfterClamp.y) <= 2, { fbReload, savedAfterClamp });
+  const collapsedAfterReload = await page.evaluate(() => {
+    window.__pixivHide.rescan();
+    const sh = document.getElementById('pixiv-hide-ui-3').shadowRoot;
+    sh.getElementById('ph-fab').click();
+    const tags = sh.getElementById('ph-user-tags');
+    const toggle = sh.getElementById('ph-tags-toggle');
+    const state = { hidden: tags.hidden, display: getComputedStyle(tags).display, text: toggle.textContent, expanded: toggle.getAttribute('aria-expanded'), stored: localStorage.getItem('pixiv-hide-3.tagsCollapsed'), count: sh.getElementById('ph-user-count').textContent };
+    toggle.click();
+    return state;
+  });
+  check('刷新后自定义标签仍保持收起，点“展开”后恢复全部标签', collapsedAfterReload.hidden === true && collapsedAfterReload.display === 'none' && collapsedAfterReload.text === '展开' && collapsedAfterReload.expanded === 'false' && collapsedAfterReload.stored === '1' && collapsedAfterReload.count.includes('60'), collapsedAfterReload);
+  const expandedAfterReload = await page.evaluate(tags => {
+    const sh = document.getElementById('pixiv-hide-ui-3').shadowRoot;
+    const state = { hidden: sh.getElementById('ph-user-tags').hidden, display: getComputedStyle(sh.getElementById('ph-user-tags')).display, text: sh.getElementById('ph-tags-toggle').textContent, stored: localStorage.getItem('pixiv-hide-3.tagsCollapsed') };
+    tags.forEach(t => window.__pixivHide.removeTag(t));
+    return state;
+  }, manyPanelTags);
+  check('刷新后展开按钮可用，测试标签清理完成', expandedAfterReload.hidden === false && expandedAfterReload.display === 'flex' && expandedAfterReload.text === '收起' && expandedAfterReload.stored === '0' && (await users()).length === 0, expandedAfterReload);
   await page.evaluate(() => localStorage.removeItem('pixiv-hide-3.fabPos'));
 
   // ---------- 7. 持久化 ----------
@@ -683,7 +780,7 @@ try {
   check('API 添加「持久标签」后卡片隐藏', added === true && s && !s.visible && s.reason === '标签：持久标签', s);
   await page.evaluate(() => { const el = document.querySelector('#card-persist'); if (el) el.scrollIntoView({ block: 'center' }); });
   await page.reload({ waitUntil: 'load' });
-  await page.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
+  await page.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.4');
   await sleep(250);
   check('刷新后自定义列表保持', JSON.stringify(await users()) === JSON.stringify(['持久标签']), await users());
   s = await state('card-persist');
@@ -698,7 +795,7 @@ try {
   const page2 = await browser.newPage();
   await page2.evaluateOnNewDocument(script);
   await page2.goto(URL, { waitUntil: 'load' });
-  await page2.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
+  await page2.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.4');
   await page2.evaluate(() => window.__pixivHide.addTag('跨页标签'));
   let synced = true;
   try {
@@ -721,7 +818,7 @@ try {
   lp.on('console', msg => { if (msg.type() === 'error') liveErrors.push('console.error: ' + msg.text()); });
   await lp.evaluateOnNewDocument(script);
   await lp.goto(URL + 'live/tags/%E7%99%BE%E5%90%88/novels', { waitUntil: 'load' });
-  await lp.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
+  await lp.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.4');
   await sleep(250);
   const liveState = id => lp.evaluate(id => {
     const el = document.getElementById(id);
@@ -802,7 +899,7 @@ try {
   const sp = await browser.newPage();
   await sp.evaluateOnNewDocument(script);
   await sp.goto(URL + 'live-sparse/tags/%E7%99%BE%E5%90%88/novels', { waitUntil: 'load' });
-  await sp.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
+  await sp.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.4');
   await sleep(250);
   const sparse = await sp.evaluate(() => {
     const root = document.getElementById('sparse-root');
@@ -828,7 +925,7 @@ try {
   pp.on('console', msg => { if (msg.type() === 'error') purchaseErrors.push('console.error: ' + msg.text()); });
   await pp.evaluateOnNewDocument(script);
   await pp.goto(URL + 'purchase/tags/test/novels', { waitUntil: 'load' });
-  await pp.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
+  await pp.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.4');
   await sleep(250);
   const pstate = id => pp.evaluate(id => {
     const el = document.getElementById(id);
@@ -890,7 +987,7 @@ try {
   mp.on('console', msg => { if (msg.type() === 'error') modernErrors.push('console.error: ' + msg.text()); });
   await mp.evaluateOnNewDocument(script);
   await mp.goto(URL + 'modern/tags/test/novels', { waitUntil: 'load' });
-  await mp.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
+  await mp.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.4');
   await sleep(350);
   const modernState = id => mp.evaluate(id => {
     const el = document.getElementById(id);
@@ -905,7 +1002,7 @@ try {
   let ms = await modernState('modern-domain');
   check('改版小说卡片：全文/链接含 http(s) 即隐藏', ms && !ms.visible && ms.reason === '购买推销：http', ms);
   let diag = await mp.evaluate(() => window.__pixivHide.diagnose());
-  check('诊断接口识别出 5 张通用卡片并统计隐藏原因（小说 http）', diag.version === '4.8.3' && diag.cards === 5 && diag.genericCards === 5 && diag.hiddenCards === 1 && diag.reasons['购买推销：http'] === 1 && Object.keys(diag.reasons).length === 1 && diag.hideStyleReady === true && !('language' in diag) && !('languageFilter' in diag), diag);
+  check('诊断接口识别出 5 张通用卡片并统计隐藏原因（小说 http）', diag.version === '4.8.4' && diag.cards === 5 && diag.genericCards === 5 && diag.hiddenCards === 1 && diag.reasons['购买推销：http'] === 1 && Object.keys(diag.reasons).length === 1 && diag.hideStyleReady === true && !('language' in diag) && !('languageFilter' in diag), diag);
   check('静态通用卡片内容不误隐藏侧栏标签', (await mp.evaluate(() => getComputedStyle(document.getElementById('modern-sidebar')).display)) !== 'none' && !(await mp.evaluate(() => document.getElementById('modern-sidebar').dataset.phHidden === '1')));
 
   check('给改版卡片添加关键词「屏蔽」成功', (await mp.evaluate(() => window.__pixivHide.addTag('屏蔽'))) === true);
@@ -955,7 +1052,7 @@ try {
   ap.on('console', msg => { if (msg.type() === 'error') artErrors.push('console.error: ' + msg.text()); });
   await ap.evaluateOnNewDocument(script);
   await ap.goto(URL + 'illustration/artworks', { waitUntil: 'load' });
-  await ap.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
+  await ap.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.4');
   await sleep(300);
   const artState = id => ap.evaluate(id => {
     const el = document.getElementById(id);
@@ -1010,7 +1107,7 @@ try {
   await sleep(160);
   check('列表页上关键词「屏蔽」会隐藏对应插画', (await artState('art-normal-black')).hidden === true);
   await ap.goto(URL + 'artworks/7002', { waitUntil: 'load' });
-  await ap.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
+  await ap.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.4');
   await sleep(320);
   const detailState = () => ap.evaluate(() => {
     const el = document.getElementById('detail-main');
@@ -1058,7 +1155,7 @@ try {
   spg.on('console', msg => { if (msg.type() === 'error') searchErrors.push('console.error: ' + msg.text()); });
   await spg.evaluateOnNewDocument(script);
   await spg.goto(URL + 'art-search/artworks', { waitUntil: 'load' });
-  await spg.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
+  await spg.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.4');
   await sleep(320);
   const sState = id => spg.evaluate(id => {
     const el = document.getElementById(id);
@@ -1118,7 +1215,7 @@ try {
   await sleep(180);
   check('复用内存缓存时再次隐藏命中插画，不新增任何请求', (await sState('s-7002')).hidden === true && (await sState('s-7004')).hidden === true && ['7001', '7002', '7003', '7004', '7005'].every(id => !artworkApiHits[id]) && searchApiHits.count === searchHitsBefore);
   await spg.goto(URL + 'artworks/7001', { waitUntil: 'load' });
-  await spg.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
+  await spg.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.4');
   await sleep(320);
   const detailSearchInfo = await spg.evaluate(() => ({
     path: location.pathname,
@@ -1142,7 +1239,7 @@ try {
   const searchHitsBeforeReact = searchApiHits.count;
   await rpg.evaluateOnNewDocument(script);
   await rpg.goto(URL + 'art-react/artworks', { waitUntil: 'load' });
-  await rpg.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
+  await rpg.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.4');
   await sleep(320);
   const rState = id => rpg.evaluate(id => {
     const el = document.getElementById(id);
@@ -1179,7 +1276,7 @@ try {
   fpg.on('console', msg => { if (msg.type() === 'error') fallbackErrors.push('console.error: ' + msg.text()); });
   await fpg.evaluateOnNewDocument(script);
   await fpg.goto(URL + 'art-fallback/artworks', { waitUntil: 'load' });
-  await fpg.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
+  await fpg.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.4');
   await sleep(320);
   const fState = id => fpg.evaluate(id => {
     const el = document.getElementById(id);
@@ -1244,7 +1341,7 @@ try {
   await pcReal.close();
 
   const mw = await openGuardPage('https://www.pixiv.net/novel/', 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36');
-  await mw.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
+  await mw.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.4');
   await sleep(300);
   const mwInfo = await mw.evaluate(() => ({
     host: location.hostname,
@@ -1252,11 +1349,11 @@ try {
     hidden: document.querySelectorAll('[data-ph-hidden]').length,
     domainHidden: document.getElementById('modern-domain').dataset.phReason || ''
   }));
-  check('手机 UA 访问 www.pixiv.net 仍正常运行并隐藏含 http(s) 的小说卡片', mwInfo.host === 'www.pixiv.net' && mwInfo.version === '4.8.3' && mwInfo.hidden === 1 && mwInfo.domainHidden === '购买推销：http', mwInfo);
+  check('手机 UA 访问 www.pixiv.net 仍正常运行并隐藏含 http(s) 的小说卡片', mwInfo.host === 'www.pixiv.net' && mwInfo.version === '4.8.4' && mwInfo.hidden === 1 && mwInfo.domainHidden === '购买推销：http', mwInfo);
   await mw.close();
 
   const mh = await openGuardPage('https://m.pixiv.net/novel/');
-  await mh.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.3');
+  await mh.waitForFunction(() => window.__pixivHide && window.__pixivHide.version === '4.8.4');
   await sleep(300);
   const mhInfo = await mh.evaluate(() => ({
     host: location.hostname,
@@ -1264,7 +1361,7 @@ try {
     hidden: document.querySelectorAll('[data-ph-hidden]').length,
     domainHidden: document.getElementById('modern-domain').dataset.phReason || ''
   }));
-  check('m.pixiv.net 移动域名直接启用脚本', mhInfo.host === 'm.pixiv.net' && mhInfo.version === '4.8.3' && mhInfo.hidden === 1 && mhInfo.domainHidden === '购买推销：http', mhInfo);
+  check('m.pixiv.net 移动域名直接启用脚本', mhInfo.host === 'm.pixiv.net' && mhInfo.version === '4.8.4' && mhInfo.hidden === 1 && mhInfo.domainHidden === '购买推销：http', mhInfo);
   await mh.close();
 
   // ---------- 9. 错误收集 ----------
