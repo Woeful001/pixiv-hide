@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pixiv 标签屏蔽
 // @namespace    https://github.com/woeful001/pixiv-hide
-// @version      4.8.2
+// @version      4.8.3
 // @description  仅手机端运行（PC 桌面浏览器不启用）：隐藏含自定义关键词的小说/插画标签、含 http 链接的小说、刷屏无简介长标签；悬浮球可拖动，长按或选中长串自动拆词批量拉黑
 // @author       woeful001 (modified from elpsycongroo)
 // @license      MIT
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '4.8.2';
+  const VERSION = '4.8.3';
   const UI_HOST_ID = 'pixiv-hide-ui-3';
   const HIDE_STYLE_ID = 'pixiv-hide-3-page-style';
   const USER_TAGS_KEY = 'pixiv-hide-3.userTags';
@@ -329,7 +329,8 @@
   }
 
   // 最后的兜底：只有当页面数据/React 数据都拿不到某个插画的标签时，才对进入视口附近的卡片
-  // 极低速补取单个作品元数据。串行执行、每次完成后再等 350ms，避免批量请求触发限流报错。
+  // 极低速补取单个作品元数据。全局串行（同时最多 1 个请求），每次完成后再等待面板设置的间隔
+  // （默认 800ms，推荐 500–1200ms，允许 0–1500ms），避免并发或过快请求触发限流报错。
   const ARTWORK_META_PENDING = new Set();
   const artworkFetchQueue = [];
   let artworkFetchActive = false;
@@ -767,6 +768,14 @@
   }
 
   // 小说购买链接一刀切：卡片全文出现 http 或任意 http(s) 链接即隐藏；插画不做内购/域名过滤。
+  // 先按原文字找 http；再压缩掉混入的中文、空白、零宽字符和非 URL 符号，还原被拆散的 https://...。
+  function containsHttpLike(raw) {
+    const s = String(raw == null ? '' : raw).normalize('NFKC');
+    if (/http/i.test(s)) return true;
+    const compact = s.replace(/[^A-Za-z0-9:/.?&=%#_~+\-]/g, '');
+    return /https?:\/\//i.test(compact);
+  }
+
   function findPurchaseHit(descInfo, card, illustrationOverride) {
     const illustration = typeof illustrationOverride === 'boolean'
       ? illustrationOverride
@@ -774,15 +783,15 @@
     if (illustration) return '';
     const cardText = card ? String(card.innerText || card.textContent || '') : '';
     const text = (String(descInfo && descInfo.text || '') + '\n' + cardText).normalize('NFKC');
-    if (/http/i.test(text)) return 'http';
+    if (containsHttpLike(text)) return 'http';
     const anchors = card && card.querySelectorAll ? card.querySelectorAll('a[href]') : [];
     if (anchors.length) {
       for (const a of anchors) {
-        if (/^https?:\/\//i.test(String(a.getAttribute('href') || '').trim())) return 'http';
+        if (containsHttpLike(a.getAttribute('href') || '')) return 'http';
       }
     } else {
       const hrefs = (descInfo && descInfo.hrefs) || [];
-      for (const h of hrefs) if (/^https?:\/\//i.test(String(h || '').trim())) return 'http';
+      for (const h of hrefs) if (containsHttpLike(h || '')) return 'http';
     }
     return '';
   }
