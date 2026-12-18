@@ -1,0 +1,70 @@
+a<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>屏蔽规则读取范围 - 本地测试夹具</title>
+<style>
+  body { font: 15px/1.6 system-ui, sans-serif; margin: 24px; padding-bottom: 200px; }
+  .novel-card { margin: 10px 0; padding: 10px 14px; border: 1px solid #ccc; border-radius: 8px; list-style: none; }
+  .tag-container a { margin-right: 10px; }
+  .wrapA { margin: 12px 0; padding: 4px; border: 1px dashed #ddd; }
+  .cardB { padding: 12px 16px; border: 1px solid #ccc; border-radius: 8px; }
+  .titleC { margin-bottom: 6px; font-weight: 600; }
+  .tagsD { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; margin: 6px 0; }
+  .captionE { color: #555; }
+</style>
+</head>
+<body>
+<h1>只有小说 http 过滤可以读取正文/简介内容</h1>
+
+<ul id="scope-novels">
+  <li class="novel-card" id="scope-novel-free-text">
+    <a class="title" href="/novel/show.php?id=9901">标题含仅正文词但不是标签命中</a>
+    <div class="novel-author">作者：仅正文词</div>
+    <div class="tag-container"><a href="/tags/%E5%8E%9F%E5%88%9B/novels">#原创</a><a href="/tags/%E6%97%A5%E5%B8%B8/novels">#日常</a></div>
+    <div class="description">简介里写着仅正文词，但这里不是标签列表。</div>
+    <div class="novel-body">正文同样包含仅正文词，没有链接、没有黑名单标签。</div>
+  </li>
+
+  <li class="novel-card" id="scope-novel-tag-hit">
+    <a class="title" href="/novel/show.php?id=9902">只有真实标签命中黑名单的小说</a>
+    <div class="tag-container"><a href="/tags/%E5%8E%9F%E5%88%9B/novels">#原创</a><a href="/tags/%E4%BB%85%E6%AD%A3%E6%96%87%E8%AF%8D/novels">#仅正文词</a></div>
+    <div class="description">简介和正文完全正常。</div>
+  </li>
+
+  <li class="novel-card" id="scope-novel-http-desc">
+    <a class="title" href="/novel/show.php?id=9903">简介含被拆写的 http 链接</a>
+    <div class="tag-container"><a href="/tags/%E5%8E%9F%E5%88%9B/novels">#原创</a><a href="/tags/%E6%97%A5%E5%B8%B8/novels">#日常</a></div>
+    <div class="description">【网盘链接】htt去ps://ex去ample.invalid/example/p/11文020</div>
+  </li>
+
+  <li class="novel-card" id="scope-novel-http-body">
+    <a class="title" href="/novel/show.php?id=9904">正文含 http 链接</a>
+    <div class="tag-container"><a href="/tags/%E5%8E%9F%E5%88%9B/novels">#原创</a><a href="/tags/%E6%97%A5%E5%B8%B8/novels">#日常</a></div>
+    <div class="description">普通简介。</div>
+    <div class="novel-body">正文末尾：完整版见 https://example.invalid/example/file/demo 。</div>
+  </li>
+
+  <li class="novel-card" id="scope-novel-no-hit">
+    <a class="title" href="/novel/show.php?id=9905">标签、简介和正文均未命中</a>
+    <div class="tag-container"><a href="/tags/%E5%8E%9F%E5%88%9B/novels">#原创</a><a href="/tags/%E6%97%A5%E5%B8%B8/novels">#日常</a></div>
+    <div class="description">一段很短的简介。</div>
+    <div class="novel-body">普通的正文内容。</div>
+  </li>
+</ul>
+
+<div id="art-scope-root">
+  <div class="wrapA"><div class="cardB" id="scope-art-free-text">
+    <div class="titleC"><a href="/artworks/8801">标题含仅正文词也有 http 字样的普通插画</a></div>
+    <ul class="tagsD"><li><a href="/tags/%E5%8E%9F%E5%88%9B/artworks">#原创</a></li><li><a href="/tags/%E6%8F%8F%E7%94%BB/artworks">#插画</a></li></ul>
+    <div class="captionE">说明里写仅正文词，还写了 htt去ps://example.invalid/example/only-text，但插画不做 http 过滤。</div>
+  </div></div>
+
+  <div class="wrapA"><div class="cardB" id="scope-art-tag-hit">
+    <div class="titleC"><a href="/artworks/8802">插画只有真实标签命中</a></div>
+    <ul class="tagsD"><li><a href="/tags/%E5%8E%9F%E5%88%9B/artworks">#原创</a></li><li><a href="/tags/%E4%BB%85%E6%AD%A3%E6%96%87%E8%AF%8D/artworks">#仅正文词</a></li></ul>
+    <div class="captionE">说明里没有关键词也没有链接。</div>
+  </div></div>
+</div>
+</body>
+</html>
