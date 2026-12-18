@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Pixiv 标签屏蔽
 // @namespace    https://github.com/woeful001/pixiv-hide
-// @version      4.8.4
-// @description  仅手机端运行（PC 桌面浏览器不启用）：隐藏含自定义关键词的小说/插画标签、含 http 链接的小说、刷屏无简介长标签；悬浮球可拖动，长按或选中长串自动拆词批量拉黑
+// @version      4.10.0
+// @description  仅手机端运行（PC 桌面浏览器不启用）：隐藏含自定义关键词的小说/插画标签、含 http 链接的小说；悬浮球可拖动并可查看最近100条过滤日志，长按或选中长串自动拆词批量拉黑
 // @author       woeful001 (modified from elpsycongroo)
 // @license      MIT
 // @homepageURL  https://github.com/woeful001/pixiv-hide
@@ -19,13 +19,14 @@
 (function () {
   'use strict';
 
-  const VERSION = '4.8.4';
+  const VERSION = '4.10.0';
   const UI_HOST_ID = 'pixiv-hide-ui-3';
   const HIDE_STYLE_ID = 'pixiv-hide-3-page-style';
   const USER_TAGS_KEY = 'pixiv-hide-3.userTags';
   const FAB_POS_KEY = 'pixiv-hide-3.fabPos';
   const ARTWORK_INTERVAL_KEY = 'pixiv-hide-3.metaIntervalMs';
   const TAGS_COLLAPSED_KEY = 'pixiv-hide-3.tagsCollapsed';
+  const FILTER_LOG_LIMIT = 100;
 
   // 仅手机端运行：m/touch 域名直接启用；www/pixiv 上只有手机 UA 才启用，其余直接退出。
   const pageHost = String(location.hostname || '').toLowerCase();
@@ -37,8 +38,6 @@
   if (isPixivHost && !isMobilePixivHost && !isMobileUA) return;
 
   // —— 可调参数 —— //
-  const TAG_CHAR_LIMIT = 150;     // 标签总字数超过这个值且没有简介就屏蔽
-  const MIN_DESC_CHARS = 5;       // 认为“有简介”的最小字数
   const LONG_PRESS_MS = 550;      // 长按多久触发拉黑
   const MOVE_TOLERANCE = 12;      // 手指移动超过多少像素就取消长按（px）
   const MAX_SELECTION_CHARS = 300; // 选中的文字超过这个长度就不弹“拉黑”按钮
@@ -676,12 +675,6 @@
     return { display: text || hrefTag, hrefTag: hrefTag };
   }
 
-  function textOf(el) {
-    const a = (el.innerText || el.textContent || '').trim();
-    const b = (el.getAttribute && el.getAttribute('title') || '').trim();
-    return a.length >= b.length ? a : b;
-  }
-
   // 返回 { display: [显示用标签...], lookup: [规范化后的所有可匹配形态] }
   function getCardTags(card) {
     const display = new Set();
@@ -703,72 +696,8 @@
     return { display: Array.from(display), lookup: Array.from(lookup) };
   }
 
-  // 返回 { text: 简介文字, hrefs: 简介节点内所有链接的 href }
-  function descInfoFromEl(el) {
-    const hrefs = [];
-    el.querySelectorAll('a[href]').forEach(function (a) { hrefs.push(a.getAttribute('href') || ''); });
-    return { text: textOf(el), hrefs: hrefs };
-  }
-
-  // 未知/改版 DOM 的正文回退：挑卡片里不在链接/按钮内、不含标题/标签/统计行的最长文本块。
-  function findGenericDescriptionInfo(card) {
-    let bestEl = null;
-    let bestText = '';
-    for (const el of card.querySelectorAll('p, div')) {
-      if (el.closest('a, button, script, style, noscript, nav, aside, header, footer')) continue;
-      if (el.querySelector('div, p, ul, ol, li, article, section')) continue;
-      if (el.querySelector(WORK_LINK_SEL + ', ' + TAG_LINK_SEL)) continue;
-      const t = textOf(el);
-      if (!t || t.length < MIN_DESC_CHARS) continue;
-      if (/^[\d,，.\s]*字/.test(t) || /^\s*\d+\s*分(?:钟)?\s*$/.test(t)) continue;
-      if (t.length > bestText.length) { bestText = t; bestEl = el; }
-    }
-    return bestEl ? descInfoFromEl(bestEl) : { text: '', hrefs: [] };
-  }
-
-  function getDescriptionInfo(card) {
-    let outerDesc = null;
-    try { outerDesc = card.querySelector('div.sc-c03c612f-20.eqmaOt'); } catch (e) { outerDesc = null; }
-    if (outerDesc) {
-      const inner = outerDesc.querySelector('div.sc-322affee-0.irCIun');
-      if (inner) return descInfoFromEl(inner);
-    }
-    const descCandidates = card.querySelectorAll(
-      'div[class*="sc-322affee-0"], div[class*="irCIun"], div[class*="novel-description"], div[class*="description"]'
-    );
-    for (const d of descCandidates) {
-      const t = textOf(d);
-      if (t) return descInfoFromEl(d);
-    }
-    // 新版 Pixiv：简介/预览位于标签列表 ul 之后的兄弟节点里（如 div.sc-83b38151-20）；
-    // 同一层后面的“2,145字 4分钟”是统计信息，不是简介。
-    const isNewLayout = !!card.querySelector('a.gtm-novel-searchpage-result-tag, a.gtm-novel-searchpage-result-title');
-    if (isNewLayout) {
-      const tagAnchor = card.querySelector('a.gtm-novel-searchpage-result-tag, ' + TAG_LINK_SEL);
-      const tagUl = tagAnchor && tagAnchor.closest ? tagAnchor.closest('ul') : null;
-      if (tagUl && tagUl.parentElement) {
-        let sib = tagUl.nextElementSibling;
-        while (sib) {
-          const t = (sib.innerText || sib.textContent || '').replace(/\s+/g, ' ').trim();
-          const statsLike = /^[\d,，.\s]*字/.test(t) || /^\s*\d+\s*分(?:钟)?\s*$/.test(t);
-          if (t && !statsLike) return descInfoFromEl(sib);
-          sib = sib.nextElementSibling;
-        }
-      }
-      // 结构改版、已知预览节点找不到时，用通用文本块回退；仍找不到就视为没有简介
-      return findGenericDescriptionInfo(card);
-    }
-    const genericDesc = findGenericDescriptionInfo(card);
-    if (genericDesc.text) return genericDesc;
-    // 旧版/未知结构的最后兜底
-    for (const d of card.querySelectorAll('div[title]')) {
-      const t = textOf(d);
-      if (t) return descInfoFromEl(d);
-    }
-    return { text: '', hrefs: [] };
-  }
-
-  // 小说购买链接一刀切：卡片全文出现 http 或任意 http(s) 链接即隐藏；插画不做内购/域名过滤。
+  // 运行时唯一读取卡片正文/简介/标题等整卡文字的屏蔽规则：
+  // 小说卡片全文出现 http 或任意 http(s) 链接即隐藏；插画不做内购/域名过滤。
   // 先按原文字找 http；再压缩掉混入的中文、空白、零宽字符和非 URL 符号，还原被拆散的 https://...。
   function containsHttpLike(raw) {
     const s = String(raw == null ? '' : raw).normalize('NFKC');
@@ -777,22 +706,16 @@
     return /https?:\/\//i.test(compact);
   }
 
-  function findPurchaseHit(descInfo, card, illustrationOverride) {
+  function findPurchaseHit(card, illustrationOverride) {
     const illustration = typeof illustrationOverride === 'boolean'
       ? illustrationOverride
       : !!(card && card.nodeType === 1 && isIllustrationCard(card));
     if (illustration) return '';
     const cardText = card ? String(card.innerText || card.textContent || '') : '';
-    const text = (String(descInfo && descInfo.text || '') + '\n' + cardText).normalize('NFKC');
-    if (containsHttpLike(text)) return 'http';
+    if (containsHttpLike(cardText.normalize('NFKC'))) return 'http';
     const anchors = card && card.querySelectorAll ? card.querySelectorAll('a[href]') : [];
-    if (anchors.length) {
-      for (const a of anchors) {
-        if (containsHttpLike(a.getAttribute('href') || '')) return 'http';
-      }
-    } else {
-      const hrefs = (descInfo && descInfo.hrefs) || [];
-      for (const h of hrefs) if (containsHttpLike(h || '')) return 'http';
+    for (const a of anchors) {
+      if (containsHttpLike(a.getAttribute('href') || '')) return 'http';
     }
     return '';
   }
@@ -802,6 +725,50 @@
   // =========================================================================
 
   const hiddenDisplayPrev = new WeakMap();
+  // 仅保存在当前页面内存：每次启用脚本自动清空，最多保留最近 100 条隐藏记录。
+  let filterLogs = [];
+
+  function formatFilterLogTime(date) {
+    const d = date || new Date();
+    return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate() + '/' +
+      d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0');
+  }
+
+  function normalizeFilterLogUrl(raw) {
+    try {
+      const u = new URL(String(raw || location.href), location.href);
+      if (/^https?:$/i.test(u.protocol)) { u.hash = ''; return u.href; }
+    } catch (e) { /* ignore */ }
+    return String(location.href || '').split('#')[0];
+  }
+
+  function filterLogUrlFor(card, explicitUrl) {
+    if (explicitUrl) return normalizeFilterLogUrl(explicitUrl);
+    let href = '';
+    if (card && card.querySelector) {
+      const workLink = card.querySelector(NOVEL_LINK_SEL + ', ' + ARTWORK_LINK_SEL);
+      if (workLink) href = workLink.getAttribute('href') || '';
+    }
+    return normalizeFilterLogUrl(href);
+  }
+
+  function shortFilterReason(reason) {
+    const s = String(reason || '未知');
+    if (s.indexOf('标签：') === 0) return s.slice(3);
+    if (s === '购买推销：http') return 'http';
+    return s;
+  }
+
+  function recordFilterLog(card, reason, context) {
+    const url = filterLogUrlFor(card, context && context.url);
+    const shortReason = shortFilterReason(reason);
+    if (filterLogs.some(function (e) { return e.url === url && e.reason === shortReason; })) return false;
+    const time = formatFilterLogTime(new Date());
+    filterLogs.push({ url: url, reason: shortReason, time: time, line: url + ' ' + shortReason + ' ' + time });
+    if (filterLogs.length > FILTER_LOG_LIMIT) filterLogs.splice(0, filterLogs.length - FILTER_LOG_LIMIT);
+    if (ui && !ui.logView.hidden) renderFilterLogs();
+    return true;
+  }
 
   // 单独的页面级兜底样式：即使 Pixiv/React 之后重写卡片 inline style，data-ph-hidden 仍强制隐藏。
   function ensureHideStyle() {
@@ -814,7 +781,7 @@
     parent.appendChild(style);
   }
 
-  function hideCard(card, reason) {
+  function hideCard(card, reason, logContext) {
     if (!card || card.nodeType !== 1) return;
     if (card === document.body || card === document.documentElement) return;
     if (card.dataset.phHidden === '1') return;
@@ -826,6 +793,7 @@
     card.style.setProperty('display', 'none', 'important');
     card.dataset.phHidden = '1';
     card.dataset.phReason = reason || '';
+    recordFilterLog(card, reason, logContext);
     ensureHideStyle();
   }
 
@@ -847,23 +815,11 @@
     const byTag = findBannedTag(tagLookup);
     if (byTag) { hideCard(card, '标签：' + byTag); return; }
 
-    // 2) 正文/简介预览（仅用于长标签无简介判断；购买过滤会扫描整张卡片全文）
-    const descInfo = getDescriptionInfo(card);
-    const desc = descInfo.text;
-
-    // 3) 小说购买链接一刀切 http；插画不做内购/域名过滤
-    const buyHit = findPurchaseHit(descInfo, card, illustration);
+    // 2) 小说购买链接一刀切 http；插画不做内购/域名过滤（扫描整张卡片全文和全部 href）
+    const buyHit = findPurchaseHit(card, illustration);
     if (buyHit) { hideCard(card, '购买推销：' + buyHit); return; }
 
-    // 4) 超长标签 + 无简介（刷屏）
-    let totalTagChars = 0;
-    for (const t of info.display) totalTagChars += t.length;
-    if (totalTagChars > TAG_CHAR_LIMIT && desc.length < MIN_DESC_CHARS) {
-      hideCard(card, '长标签无简介');
-      return;
-    }
-
-    // 5) 列表插画缺少标签时：仅对进入视口附近的卡片低速兜底补取，页面已有数据或 React 数据时不触发
+    // 3) 列表插画缺少标签时：仅对进入视口附近的卡片低速兜底补取，页面已有数据或 React 数据时不触发
     if (illustration && artworkId && info.lookup.length === 0 && userTags.length > 0) {
       const meta = ARTWORK_META_CACHE.get(artworkId);
       if (!meta || meta.state !== 'done') scheduleArtworkFetch(artworkId, card);
@@ -890,7 +846,7 @@
       lookup = info.lookup;
     }
     const byTag = findBannedTag(lookup);
-    if (byTag) hideCard(target, '标签：' + byTag);
+    if (byTag) hideCard(target, '标签：' + byTag, { url: location.href });
   }
 
   function processRoot(root) {
@@ -1041,6 +997,9 @@
     .fab{position:fixed;right:14px;bottom:88px;width:36px;height:36px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(28,28,36,.78);color:#fff;font:16px/34px system-ui,sans-serif;text-align:center;cursor:grab;opacity:.5;transition:opacity .15s;pointer-events:auto;backdrop-filter:blur(6px);z-index:2;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
     .fab:hover{opacity:1}
     .fab.dragging{cursor:grabbing;opacity:1;transition:none}
+    .fab-log{position:fixed;right:56px;bottom:90px;width:32px;height:32px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(28,28,36,.82);color:#fff;font:15px/30px system-ui,sans-serif;text-align:center;cursor:pointer;opacity:.82;transition:opacity .15s,transform .15s;pointer-events:auto;backdrop-filter:blur(6px);z-index:2;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+    .fab-log:hover{opacity:1;transform:scale(1.05)}
+    .fab-log:active{transform:scale(.94)}
     .panel{position:fixed;right:14px;bottom:132px;width:min(304px,calc(100vw - 28px));max-height:min(64vh,540px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:#17171c;color:#e9e9ee;border:1px solid #35353f;border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.5);padding:0 12px 10px;font:13px/1.5 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;pointer-events:auto;z-index:3}
     .panel-head{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:6px;margin:0 -12px 4px;padding:12px 12px 8px;background:#17171c;border-bottom:1px solid #2c2c37;border-radius:14px 14px 0 0}
     .panel-title{font-weight:700;font-size:14px;color:#fff}
@@ -1081,11 +1040,25 @@
     .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:calc(100vw - 32px);background:#17171c;color:#f2f2f5;border:1px solid #3a3a47;border-radius:12px;padding:10px 14px;font:13px/1.45 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.5);pointer-events:auto;z-index:5}
     .toast button{border:0;border-radius:8px;background:#2d6cdf;color:#fff;padding:5px 12px;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
     .toast button:hover{background:#3d7cec}
+    .log-view{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(680px,calc(100vw - 20px));height:min(80vh,620px);max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden;background:#141419;color:#e9e9ee;border:1px solid #3a3a47;border-radius:14px;box-shadow:0 18px 60px rgba(0,0,0,.65);pointer-events:auto;z-index:6;font:13px/1.5 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+    .log-head{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:12px 14px;background:#1b1b23;border-bottom:1px solid #30303d}
+    .log-title{font-weight:700;font-size:15px;color:#fff;margin-right:auto}
+    .log-count{font-size:11px;color:#8f8f9f;white-space:nowrap}
+    .log-tools{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:8px 12px;background:#17171d;border-bottom:1px solid #2b2b35}
+    .log-btn{border:1px solid #3c3c4b;background:#24242e;color:#dfe3ef;border-radius:8px;padding:5px 12px;font:12px/1.5 inherit;font-weight:600;cursor:pointer}
+    .log-btn:hover{background:#30303d;color:#fff}
+    .log-btn.danger{color:#ffb4be;border-color:#5a3540}
+    .log-tip{font-size:11px;color:#8b8b98;margin-left:auto;white-space:nowrap}
+    .log-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:8px 12px;background:#101015;user-select:text;-webkit-user-select:text}
+    .log-lines{display:flex;flex-direction:column}
+    .log-line{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;color:#d7dce8;padding:6px 2px;border-bottom:1px solid #22222c;overflow-wrap:anywhere;word-break:break-all;white-space:normal}
+    .log-empty{color:#777785;font-size:12px;padding:22px 4px;text-align:center}
   `;
 
   const SKELETON = [
     '<style>' + CSS + '</style>',
     '<button id="ph-fab" class="fab" type="button" title="标签黑名单（可拖动，Alt+B）" aria-label="标签黑名单（可拖动）">🚫</button>',
+    '<button id="ph-log-btn" class="fab-log" type="button" title="查看过滤日志（最近100条）" aria-label="查看过滤日志">📜</button>',
     '<div id="ph-panel" class="panel" hidden>',
     '  <div class="panel-head"><span class="panel-title">标签黑名单</span><span class="panel-ver">v' + VERSION + '</span><button id="ph-close" class="icon-btn" type="button" aria-label="关闭">✕</button></div>',
     '  <div class="panel-hint">长按任意标签，或选中标签文字后点「拉黑」。标签包含关键词即隐藏；点 × 可移除。</div>',
@@ -1098,6 +1071,11 @@
     '  </div>',
     '  <div class="panel-add"><input id="ph-input" type="text" maxlength="40" placeholder="手动输入标签…" autocomplete="off"><button id="ph-add-btn" type="button">添加</button></div>',
     '  <div class="panel-foot"><button id="ph-clear" type="button" class="link-btn">清空自定义</button><button id="ph-rescan" type="button" class="link-btn">重新扫描</button></div>',
+    '</div>',
+    '<div id="ph-log-view" class="log-view" role="dialog" aria-modal="true" aria-label="过滤日志" hidden>',
+    '  <div class="log-head"><span class="log-title">过滤日志</span><span id="ph-log-count" class="log-count"></span><button id="ph-log-close" class="icon-btn" type="button" aria-label="关闭日志">✕</button></div>',
+    '  <div class="log-tools"><button id="ph-log-refresh" class="log-btn" type="button">刷新</button><button id="ph-log-clear" class="log-btn danger" type="button">清除</button><span class="log-tip">仅本次启用 · 最多 100 条</span></div>',
+    '  <div id="ph-log-body" class="log-body"><div id="ph-log-lines" class="log-lines"></div></div>',
     '</div>',
     '<button id="ph-pill" class="pill" type="button" hidden><span>🚫</span><span id="ph-pill-label">拉黑</span></button>',
     '<div id="ph-toast" class="toast" hidden><span id="ph-toast-text"></span><button id="ph-undo" type="button" hidden>撤销</button></div>'
@@ -1145,7 +1123,36 @@
     ui.fab.style.top = p.y + 'px';
     ui.fab.style.right = 'auto';
     ui.fab.style.bottom = 'auto';
+    positionLogButton();
     return p;
+  }
+
+  function positionLogButton() {
+    if (!ui || !ui.logBtn) return;
+    const fr = ui.fab.getBoundingClientRect();
+    const bw = ui.logBtn.offsetWidth || 32;
+    const bh = ui.logBtn.offsetHeight || 32;
+    const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 640;
+    const gap = 6;
+    const margin = 4;
+    let left = fr.left - bw - gap;
+    let top = fr.top + (fr.height - bh) / 2;
+    if (left < margin) {
+      left = fr.right + gap;
+      top = fr.top + (fr.height - bh) / 2;
+    }
+    if (left + bw > vw - margin) {
+      left = fr.left + (fr.width - bw) / 2;
+      top = fr.top - bh - gap;
+      if (top < margin) top = fr.bottom + gap;
+    }
+    left = Math.max(margin, Math.min(left, vw - bw - margin));
+    top = Math.max(margin, Math.min(top, vh - bh - margin));
+    ui.logBtn.style.left = left + 'px';
+    ui.logBtn.style.top = top + 'px';
+    ui.logBtn.style.right = 'auto';
+    ui.logBtn.style.bottom = 'auto';
   }
 
   function loadFabPosition() {
@@ -1225,6 +1232,9 @@
     ui = {
       host: host, root: root,
       fab: q('ph-fab'), panel: q('ph-panel'), close: q('ph-close'),
+      logBtn: q('ph-log-btn'), logView: q('ph-log-view'), logCount: q('ph-log-count'),
+      logLines: q('ph-log-lines'), logBody: q('ph-log-body'),
+      logRefresh: q('ph-log-refresh'), logClear: q('ph-log-clear'), logClose: q('ph-log-close'),
       userTagsEl: q('ph-user-tags'), userCount: q('ph-user-count'), tagsToggle: q('ph-tags-toggle'),
       metaInterval: q('ph-artwork-interval'), metaSave: q('ph-artwork-interval-save'),
       input: q('ph-input'), addBtn: q('ph-add-btn'), clearBtn: q('ph-clear'), rescanBtn: q('ph-rescan'),
@@ -1248,6 +1258,24 @@
     window.addEventListener('pointercancel', onFabPointerCancel);
     window.addEventListener('resize', keepFabInViewport);
     ui.close.addEventListener('click', function () { togglePanel(false); });
+    ui.logBtn.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    ui.logBtn.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      toggleLogView(true);
+    });
+    ui.logClose.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      toggleLogView(false);
+    });
+    ui.logRefresh.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      renderFilterLogs();
+    });
+    ui.logClear.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      filterLogs = [];
+      renderFilterLogs();
+    });
     ui.tagsToggle.addEventListener('click', function (e) {
       e.preventDefault(); e.stopPropagation();
       setTagsCollapsed(!tagsCollapsed);
@@ -1265,6 +1293,7 @@
     // 点击面板时不要冒泡到页面
     ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (type) {
       ui.panel.addEventListener(type, function (e) { e.stopPropagation(); });
+      ui.logView.addEventListener(type, function (e) { e.stopPropagation(); });
     });
 
     // 选中文字后的“拉黑”浮钮：mousedown preventDefault 保住选区
@@ -1290,6 +1319,8 @@
     ui.metaInterval.value = String(artworkFetchIntervalMs);
     const savedFabPos = loadFabPosition();
     if (savedFabPos) applyFabPosition(savedFabPos.x, savedFabPos.y);
+    else positionLogButton();
+    renderFilterLogs();
     return ui;
   }
 
@@ -1329,8 +1360,41 @@
   function togglePanel(force) {
     if (!ui) return;
     const show = force !== undefined ? !!force : ui.panel.hidden;
+    if (show) ui.logView.hidden = true;
     ui.panel.hidden = !show;
     if (show) renderPanel();
+  }
+
+  function renderFilterLogs() {
+    if (!ui) return;
+    ui.logLines.textContent = '';
+    const count = filterLogs.length;
+    ui.logCount.textContent = '· ' + count + ' / ' + FILTER_LOG_LIMIT;
+    if (!count) {
+      const em = document.createElement('div');
+      em.className = 'log-empty';
+      em.textContent = '暂无过滤日志';
+      ui.logLines.appendChild(em);
+      return;
+    }
+    // 最新日志排在最上面，每条文本严格为：网址 + 空格 + 过滤原因 + 空格 + 时间。
+    for (let i = filterLogs.length - 1; i >= 0; i--) {
+      const row = document.createElement('div');
+      row.className = 'log-line';
+      row.textContent = filterLogs[i].line;
+      ui.logLines.appendChild(row);
+    }
+    ui.logBody.scrollTop = 0;
+  }
+
+  function toggleLogView(force) {
+    if (!ui) return;
+    const show = force !== undefined ? !!force : ui.logView.hidden;
+    if (show) {
+      ui.panel.hidden = true;
+      renderFilterLogs();
+    }
+    ui.logView.hidden = !show;
   }
 
   function makeChip(tag) {
@@ -1663,6 +1727,7 @@
     if (!ui) return;
     const tag = (e.target && e.target.tagName) || '';
     const typing = tag === 'INPUT' || tag === 'TEXTAREA';
+    if (e.key === 'Escape' && !ui.logView.hidden) { toggleLogView(false); return; }
     if (e.key === 'Escape' && !ui.panel.hidden) { togglePanel(false); return; }
     if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'b' || e.key === 'B') && !typing) {
       e.preventDefault();
@@ -1736,6 +1801,7 @@
       reasons: reasons,
       artworkMetaCount: ARTWORK_META_CACHE.size,
       artworkIntervalMs: artworkFetchIntervalMs,
+      logCount: filterLogs.length,
       hideStyleReady: !!document.getElementById(HIDE_STYLE_ID)
     };
   }
@@ -1750,10 +1816,20 @@
       list: function () { return { user: userTags.slice() }; },
       rescan: function () { unhideAll(); rescan(); },
       diagnose: diagnose,
+      logs: function () { return filterLogs.map(function (e) { return { url: e.url, reason: e.reason, time: e.time, line: e.line }; }); },
       matches: tokenMatchesBanned,
       splitKeywords: splitKeywords,
       purchaseHit: function (text, hrefs, illustration) {
-        return findPurchaseHit({ text: String(text == null ? '' : text), hrefs: Array.isArray(hrefs) ? hrefs : [] }, document.createElement('div'), !!illustration);
+        const probe = document.createElement('div');
+        probe.textContent = String(text == null ? '' : text);
+        if (Array.isArray(hrefs)) {
+          hrefs.forEach(function (h) {
+            const a = document.createElement('a');
+            a.setAttribute('href', String(h == null ? '' : h));
+            probe.appendChild(a);
+          });
+        }
+        return findPurchaseHit(probe, !!illustration);
       }
     };
   }
