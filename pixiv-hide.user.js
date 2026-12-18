@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pixiv 标签屏蔽
 // @namespace    https://github.com/woeful001/pixiv-hide
-// @version      4.11.0
+// @version      4.11.1
 // @description  仅手机端运行（PC 桌面浏览器不启用）：隐藏含自定义关键词的小说/插画标签、含 http 链接的小说；悬浮球可拖动并可查看最近100条过滤日志，长按或选中长串自动拆词批量拉黑。系统非中文自动切换英文界面 / Mobile only; automatically uses English UI on non-Chinese systems.
 // @author       woeful001 (modified from elpsycongroo)
 // @license      MIT
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '4.11.0';
+  const VERSION = '4.11.1';
 
   // 界面语言跟随手机系统主语言：zh / zh-CN / zh-Hans / zh-TW 等用中文，其他语言自动用英文。
   const SYSTEM_LANGUAGE = String(navigator.language || (navigator.languages && navigator.languages[0]) || 'zh-CN').trim();
@@ -167,6 +167,8 @@
   // 插画标签元数据：优先只读复用页面已加载/已返回的数据；缺失时才走下方视口低速兜底。
   // 结果按作品 ID 缓存在内存中。
   const ARTWORK_META_CACHE = new Map();
+  // 小说列表卡片通常不渲染简介正文，但页面内嵌/接口数据里有 description；单独缓存是否含 http(s)。
+  const NOVEL_META_CACHE = new Map();
 
   function artworkIdFromLink(a) {
     const href = String((a && a.getAttribute && a.getAttribute('href')) || '');
@@ -218,7 +220,37 @@
     changed.add(sid);
   }
 
-  function harvestArtworkValue(value, depth, seen, changed) {
+  function descriptionHasHttp(raw) {
+    if (raw == null || raw === '') return false;
+    const html = String(raw);
+    if (containsHttpLike(html)) return true;
+    // description 是 HTML 片段：再检查解码后的纯文本和链接，兼容实体编码/跳转链接。
+    try {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      if (doc && doc.body) {
+        if (containsHttpLike(doc.body.textContent || '')) return true;
+        for (const a of doc.body.querySelectorAll('a[href]')) {
+          const href = String(a.getAttribute('href') || '');
+          if (containsHttpLike(href)) return true;
+          try { if (containsHttpLike(decodeURIComponent(href))) return true; } catch (e) { /* ignore */ }
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+
+  function storeNovelMeta(id, description, changed) {
+    const sid = String(id);
+    if (!sid || description == null) return;
+    const hasHttp = descriptionHasHttp(description);
+    const prev = NOVEL_META_CACHE.get(sid);
+    const mergedHasHttp = !!(prev && prev.state === 'done' && prev.hasHttp) || hasHttp;
+    if (prev && prev.state === 'done' && prev.hasHttp === mergedHasHttp) return;
+    NOVEL_META_CACHE.set(sid, { state: 'done', hasHttp: mergedHasHttp, at: Date.now() });
+    changed.add(sid);
+  }
+
+  function harvestArtworkValue(value, depth, seen, changed, changedNovels) {
     if (!value || typeof value !== 'object' || depth > 9 || seen.has(value)) return;
     if (typeof Node !== 'undefined' && value instanceof Node) return;
     if (value === window || value === document) return;
@@ -233,6 +265,11 @@
       if ((typeof rawId === 'string' || typeof rawId === 'number') && /^\d{1,12}$/.test(String(rawId))) {
         const tags = normalizeTagListField(value.tags);
         if (tags && tags.length) storeArtworkMeta(rawId, tags, changed);
+        // 小说列表/详情对象：含 description，并有阅读时长、字数或 useWordCount 等小说独有字段。
+        if (typeof value.description === 'string' &&
+            (value.readingTime !== undefined || value.useWordCount !== undefined || value.wordCount !== undefined || value.textCount !== undefined)) {
+          storeNovelMeta(rawId, value.description, changedNovels);
+        }
       }
     } catch (e) { /* ignore */ }
     let keys;
@@ -241,15 +278,17 @@
       if (k === 'parentNode' || k === 'ownerDocument' || k === 'defaultView' || k === 'window' || k === 'self' || k === 'document') continue;
       let child;
       try { child = value[k]; } catch (e) { continue; }
-      if (child && typeof child === 'object') harvestArtworkValue(child, depth + 1, seen, changed);
+      if (child && typeof child === 'object') harvestArtworkValue(child, depth + 1, seen, changed, changedNovels);
     }
   }
 
   function observeArtworkJson(data) {
     if (!data || typeof data !== 'object') return;
     const changed = new Set();
-    try { harvestArtworkValue(data, 0, new WeakSet(), changed); } catch (e) { return; }
+    const changedNovels = new Set();
+    try { harvestArtworkValue(data, 0, new WeakSet(), changed, changedNovels); } catch (e) { return; }
     reevaluateArtworks(changed);
+    reevaluateNovels(changedNovels);
   }
 
   // 读取页面内嵌的 JSON 数据（SSR/初始状态），不额外请求
@@ -280,9 +319,10 @@
     if (!root) return;
     const nodes = new Set();
     if (root.nodeType === 1) {
-      if (root.matches && root.matches(ARTWORK_LINK_SEL)) nodes.add(root);
+      if (root.matches && (root.matches(ARTWORK_LINK_SEL) || root.matches(NOVEL_LINK_SEL))) nodes.add(root);
       if (root.querySelectorAll) {
         root.querySelectorAll(ARTWORK_LINK_SEL).forEach(function (a) { nodes.add(a); });
+        root.querySelectorAll(NOVEL_LINK_SEL).forEach(function (a) { nodes.add(a); });
       }
     }
     const expanded = new Set();
@@ -292,6 +332,7 @@
     });
     if (!expanded.size) return;
     const changed = new Set();
+    const changedNovels = new Set();
     const seen = new WeakSet();
     expanded.forEach(function (node) {
       let keys;
@@ -302,12 +343,12 @@
         try { value = node[key]; } catch (e) { continue; }
         if (!value || typeof value !== 'object') continue;
         if (key.indexOf('__reactProps$') === 0) {
-          try { harvestArtworkValue(value, 0, seen, changed); } catch (e) { /* ignore */ }
+          try { harvestArtworkValue(value, 0, seen, changed, changedNovels); } catch (e) { /* ignore */ }
         } else {
           let fiber = value;
           let steps = 0;
           while (fiber && steps < 24) {
-            try { if (fiber.memoizedProps) harvestArtworkValue(fiber.memoizedProps, 0, seen, changed); } catch (e) { /* ignore */ }
+            try { if (fiber.memoizedProps) harvestArtworkValue(fiber.memoizedProps, 0, seen, changed, changedNovels); } catch (e) { /* ignore */ }
             fiber = fiber.return;
             steps++;
           }
@@ -315,6 +356,7 @@
       }
     });
     reevaluateArtworks(changed);
+    reevaluateNovels(changedNovels);
   }
 
   // 只旁路复制页面自身的 fetch / XHR JSON 响应，不修改请求和响应，也不发起额外请求。
@@ -388,6 +430,39 @@
     reevaluateArtworks(new Set([String(id)]));
   }
 
+  function novelIdFromLink(a) {
+    const href = typeof a === 'string' ? a : String((a && a.getAttribute && a.getAttribute('href')) || '');
+    let m = href.match(/\/novel\/show\.php\?(?:[^#]*&)?id=(\d+)/i);
+    if (!m) m = href.match(/\/novels?\/(\d+)(?:[/?#]|$)/i);
+    return m ? m[1] : '';
+  }
+
+  function novelIdFromCard(card) {
+    if (!card || !card.querySelectorAll) return '';
+    for (const a of card.querySelectorAll('a[href]')) {
+      const id = novelIdFromLink(a);
+      if (id) return id;
+    }
+    return '';
+  }
+
+  function reevaluateNovels(ids) {
+    if (!ids || !ids.size) return;
+    if (isArtworkDetailPage() || isNovelDetailPage()) return;
+    const cards = new Set();
+    document.querySelectorAll(NOVEL_LINK_SEL).forEach(function (a) {
+      const id = novelIdFromLink(a);
+      if (!id || !ids.has(id)) return;
+      const card = findCard(a);
+      if (card && !isIllustrationCard(card)) cards.add(card);
+    });
+    cards.forEach(evaluateCard);
+  }
+
+  function reevaluateNovel(id) {
+    reevaluateNovels(new Set([String(id)]));
+  }
+
   // 最后的兜底：只有当页面数据/React 数据都拿不到某个插画的标签时，才对进入视口附近的卡片
   // 极低速补取单个作品元数据。全局串行（同时最多 1 个请求），每次完成后再等待面板设置的间隔
   // （默认 800ms，推荐 500–1200ms，允许 0–1500ms），避免并发或过快请求触发限流报错。
@@ -396,6 +471,9 @@
   let artworkFetchActive = false;
   let artworkFetchTimer = 0;
   let artworkViewObserver = null;
+  const NOVEL_META_PENDING = new Set();
+  const novelFetchQueue = [];
+  let novelViewObserver = null;
 
   function normalizeArtworkInterval(value) {
     const n = Number(value);
@@ -459,7 +537,8 @@
   }
 
   function pumpArtworkFetchQueue() {
-    if (artworkFetchActive || !artworkFetchQueue.length) return;
+    if (artworkFetchActive) return;
+    if (!artworkFetchQueue.length) { pumpNovelFetchQueue(); return; }
     if (typeof document.hidden !== 'undefined' && document.hidden) {
       clearTimeout(artworkFetchTimer);
       artworkFetchTimer = setTimeout(pumpArtworkFetchQueue, 500);
@@ -496,6 +575,90 @@
       ARTWORK_META_PENDING.delete(id);
       artworkFetchActive = false;
       reevaluateArtwork(id);
+      clearTimeout(artworkFetchTimer);
+      artworkFetchTimer = setTimeout(pumpArtworkFetchQueue, artworkFetchIntervalMs);
+    });
+  }
+
+  // 小说卡片的简介缺失兜底：与插画共用同一把串行锁和轮询间隔，绝不并发请求。
+  function enqueueNovelFetch(id) {
+    const sid = String(id);
+    if (!sid || NOVEL_META_PENDING.has(sid)) return;
+    const old = NOVEL_META_CACHE.get(sid);
+    if (old) {
+      if (old.state === 'done') return;
+      if (old.state === 'error' && Date.now() - old.at < 60000) return;
+      if (old.state === 'pending' && old.manual) return;
+    }
+    NOVEL_META_PENDING.add(sid);
+    NOVEL_META_CACHE.set(sid, { state: 'pending', hasHttp: false, at: Date.now(), manual: true });
+    novelFetchQueue.push(sid);
+    pumpArtworkFetchQueue();
+  }
+
+  function scheduleNovelFetch(id, card) {
+    const sid = String(id);
+    if (!sid || NOVEL_META_PENDING.has(sid)) return;
+    const old = NOVEL_META_CACHE.get(sid);
+    if (old && (old.state === 'done' || old.manual === true || (old.state === 'error' && Date.now() - old.at < 60000))) return;
+    if (old && old.state === 'error') { enqueueNovelFetch(sid); return; }
+    if (typeof IntersectionObserver === 'function' && card && card.nodeType === 1) {
+      if (!novelViewObserver) {
+        novelViewObserver = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (!entry.isIntersecting) return;
+            novelViewObserver.unobserve(entry.target);
+            const cid = entry.target.__phNovelId;
+            if (cid) enqueueNovelFetch(cid);
+          });
+        }, { root: null, rootMargin: '200px 0px' });
+      }
+      card.__phNovelId = sid;
+      if (!card.__phNovelObserved) {
+        card.__phNovelObserved = true;
+        novelViewObserver.observe(card);
+      }
+    } else {
+      enqueueNovelFetch(sid);
+    }
+  }
+
+  function pumpNovelFetchQueue() {
+    if (artworkFetchActive || !novelFetchQueue.length) return;
+    if (typeof document.hidden !== 'undefined' && document.hidden) {
+      clearTimeout(artworkFetchTimer);
+      artworkFetchTimer = setTimeout(pumpArtworkFetchQueue, 500);
+      return;
+    }
+    const id = novelFetchQueue.shift();
+    const cached = NOVEL_META_CACHE.get(id);
+    if (cached && cached.state === 'done') {
+      NOVEL_META_PENDING.delete(id);
+      pumpArtworkFetchQueue();
+      return;
+    }
+    if (typeof fetch !== 'function') {
+      NOVEL_META_PENDING.delete(id);
+      NOVEL_META_CACHE.set(id, { state: 'error', hasHttp: false, at: Date.now() });
+      return;
+    }
+    artworkFetchActive = true;
+    fetch('/ajax/novel/' + encodeURIComponent(id), {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { 'Accept': 'application/json' }
+    }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).then(function (data) {
+      if (!data || data.error || !data.body || typeof data.body.description !== 'string') throw new Error('bad novel response');
+      NOVEL_META_CACHE.set(id, { state: 'done', hasHttp: descriptionHasHttp(data.body.description), at: Date.now() });
+    }).catch(function () {
+      NOVEL_META_CACHE.set(id, { state: 'error', hasHttp: false, at: Date.now() });
+    }).then(function () {
+      NOVEL_META_PENDING.delete(id);
+      artworkFetchActive = false;
+      reevaluateNovel(id);
       clearTimeout(artworkFetchTimer);
       artworkFetchTimer = setTimeout(pumpArtworkFetchQueue, artworkFetchIntervalMs);
     });
@@ -878,6 +1041,19 @@
     // 2) 小说购买链接一刀切 http；插画不做内购/域名过滤（扫描整张卡片全文和全部 href）
     const buyHit = findPurchaseHit(card, illustration);
     if (buyHit) { hideCard(card, '购买推销：' + buyHit); return; }
+
+    // 2.5) 小说卡片 DOM 常不渲染简介正文：用页面内嵌/响应元数据或缺失时的低速兜底判断 description 是否含 http(s)。
+    if (!illustration) {
+      const novelId = novelIdFromCard(card);
+      if (novelId) {
+        const novelMeta = NOVEL_META_CACHE.get(novelId);
+        if (novelMeta && novelMeta.state === 'done' && novelMeta.hasHttp) {
+          hideCard(card, '购买推销：http');
+          return;
+        }
+        if (!novelMeta || novelMeta.state !== 'done') scheduleNovelFetch(novelId, card);
+      }
+    }
 
     // 3) 列表插画缺少标签时：仅对进入视口附近的卡片低速兜底补取，页面已有数据或 React 数据时不触发
     if (illustration && artworkId && info.lookup.length === 0 && userTags.length > 0) {
@@ -1877,6 +2053,7 @@
       hiddenCards: hiddenCards,
       reasons: reasons,
       artworkMetaCount: ARTWORK_META_CACHE.size,
+      novelMetaCount: NOVEL_META_CACHE.size,
       artworkIntervalMs: artworkFetchIntervalMs,
       logCount: filterLogs.length,
       language: UI_ENGLISH ? 'en' : 'zh',
