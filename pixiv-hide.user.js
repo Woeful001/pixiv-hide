@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Pixiv 标签屏蔽
 // @namespace    https://github.com/woeful001/pixiv-hide
-// @version      4.10.1
-// @description  仅手机端运行（PC 桌面浏览器不启用）：隐藏含自定义关键词的小说/插画标签、含 http 链接的小说；悬浮球可拖动并可查看最近100条过滤日志，长按或选中长串自动拆词批量拉黑
+// @version      4.11.0
+// @description  仅手机端运行（PC 桌面浏览器不启用）：隐藏含自定义关键词的小说/插画标签、含 http 链接的小说；悬浮球可拖动并可查看最近100条过滤日志，长按或选中长串自动拆词批量拉黑。系统非中文自动切换英文界面 / Mobile only; automatically uses English UI on non-Chinese systems.
 // @author       woeful001 (modified from elpsycongroo)
 // @license      MIT
 // @homepageURL  https://github.com/woeful001/pixiv-hide
@@ -19,7 +19,58 @@
 (function () {
   'use strict';
 
-  const VERSION = '4.10.1';
+  const VERSION = '4.11.0';
+
+  // 界面语言跟随手机系统主语言：zh / zh-CN / zh-Hans / zh-TW 等用中文，其他语言自动用英文。
+  const SYSTEM_LANGUAGE = String(navigator.language || (navigator.languages && navigator.languages[0]) || 'zh-CN').trim();
+  const UI_ENGLISH = !/^zh(?:[-_]|$)/i.test(SYSTEM_LANGUAGE);
+  const I18N = {
+    zh: {
+      fabTitle: '标签黑名单（可拖动，Alt+B）', fabAria: '标签黑名单（可拖动）', panelTitle: '标签黑名单', closeAria: '关闭',
+      logOpenTitle: '查看最近100条过滤日志', logOpen: '📜 日志',
+      panelHint: '长按任意标签，或选中标签文字后点「拉黑」。标签包含关键词即隐藏；点 × 可移除。',
+      customLabel: '自定义', tagsCollapse: '收起', tagsExpand: '展开', tagsCollapseAria: '收起自定义标签', tagsExpandAria: '展开自定义标签',
+      intervalLabel: '插画轮询间隔', intervalUnit: '毫秒 / 张', save: '保存',
+      intervalHint: '允许 0–1500ms，默认 800ms，推荐 500–1200ms。仅在插画标签缺失时串行补取；间隔越大越不容易触发访问限制。',
+      inputPlaceholder: '手动输入标签…', add: '添加', clearCustom: '清空自定义', rescan: '重新扫描',
+      logDialogAria: '过滤日志', logTitle: '过滤日志', logCloseAria: '关闭日志', refreshTitle: '刷新当前网页并重新生成日志', refresh: '刷新', clear: '清除',
+      logTip: '仅本次启用 · 最多 100 条', colUrl: '网址', colReason: '过滤原因', colTime: '时间',
+      pillBlock: '拉黑', undo: '撤销', emptyLogs: '暂无过滤日志', expandUrlAria: '展开或折叠网址：{0}',
+      removeTitle: '移除「{0}」', removeAria: '移除 {0}', emptyTags: '还没有自定义标签。长按标签或选中文字试试。',
+      rescanDone: '已重新扫描页面', invalidInterval: '请输入有效的轮询间隔（毫秒）',
+      intervalAdjusted: '轮询间隔已调整为 {0}ms（允许 {1}–{2}ms）', intervalSetRecommended: '插画轮询间隔已设为 {0}ms；推荐 500–1200ms', intervalSet: '插画轮询间隔已设为 {0}ms',
+      dupOne: '「{0}」已在自定义黑名单', dupMany: '这 {0} 个关键词均已在自定义黑名单',
+      blockedOne: '已拉黑「{0}」', blockedMany: '已拉黑 {0} 个关键词：{1}', skipped: '（跳过 {0} 个重复项）',
+      unblockedOne: '已取消拉黑「{0}」', undoneMany: '已撤销本次拉黑的 {0} 个关键词', clearNoTags: '没有自定义标签', cleared: '已清空自定义黑名单', restored: '已恢复自定义黑名单',
+      pillBlockOne: '拉黑「{0}」', pillBlockMany: '拉黑 {0} 个关键词', listSep: '、', listMore: ' 等'
+    },
+    en: {
+      fabTitle: 'Tag blocklist (draggable, Alt+B)', fabAria: 'Tag blocklist (draggable)', panelTitle: 'Tag Blocklist', closeAria: 'Close',
+      logOpenTitle: 'View the latest 100 filter log entries', logOpen: '📜 Logs',
+      panelHint: 'Long-press any tag, or select tag text and tap “Block”. A tag containing a keyword is hidden; tap × to remove it.',
+      customLabel: 'Custom', tagsCollapse: 'Collapse', tagsExpand: 'Expand', tagsCollapseAria: 'Collapse custom tags', tagsExpandAria: 'Expand custom tags',
+      intervalLabel: 'Illustration polling interval', intervalUnit: 'ms / work', save: 'Save',
+      intervalHint: 'Allowed: 0–1500ms; default: 800ms; recommended: 500–1200ms. Only used when illustration tags are missing. Larger intervals reduce the chance of rate limiting.',
+      inputPlaceholder: 'Enter a tag manually…', add: 'Add', clearCustom: 'Clear custom', rescan: 'Rescan',
+      logDialogAria: 'Filter logs', logTitle: 'Filter Logs', logCloseAria: 'Close logs', refreshTitle: 'Reload the current page and regenerate logs', refresh: 'Refresh', clear: 'Clear',
+      logTip: 'Current session only · up to 100 entries', colUrl: 'URL', colReason: 'Reason', colTime: 'Time',
+      pillBlock: 'Block', undo: 'Undo', emptyLogs: 'No filter log entries yet', expandUrlAria: 'Expand or collapse URL: {0}',
+      removeTitle: 'Remove “{0}”', removeAria: 'Remove {0}', emptyTags: 'No custom tags yet. Long-press a tag or select text to try it.',
+      rescanDone: 'Page rescanned', invalidInterval: 'Enter a valid polling interval (ms)',
+      intervalAdjusted: 'Polling interval adjusted to {0}ms (allowed {1}–{2}ms)', intervalSetRecommended: 'Illustration polling interval set to {0}ms; recommended 500–1200ms', intervalSet: 'Illustration polling interval set to {0}ms',
+      dupOne: '“{0}” is already in the custom blocklist', dupMany: 'These {0} keywords are already in the custom blocklist',
+      blockedOne: 'Blocked “{0}”', blockedMany: 'Blocked {0} keywords: {1}', skipped: ' (skipped {0} duplicates)',
+      unblockedOne: 'Removed “{0}” from the blocklist', undoneMany: 'Restored {0} keywords from this batch', clearNoTags: 'No custom keywords to clear', cleared: 'Cleared the custom blocklist', restored: 'Restored the custom blocklist',
+      pillBlockOne: 'Block “{0}”', pillBlockMany: 'Block {0} keywords', listSep: ', ', listMore: ', etc.'
+    }
+  };
+
+  function tr(key, values) {
+    let text = I18N[UI_ENGLISH ? 'en' : 'zh'][key];
+    if (text == null) return key;
+    if (values && values.length) text = text.replace(/\{(\d+)\}/g, function (m, i) { return values[Number(i)] == null ? m : String(values[Number(i)]); });
+    return text;
+  }
   const UI_HOST_ID = 'pixiv-hide-ui-3';
   const HIDE_STYLE_ID = 'pixiv-hide-3-page-style';
   const USER_TAGS_KEY = 'pixiv-hide-3.userTags';
@@ -101,6 +152,15 @@
     if (/^\/(?:[a-z]{2,3}(?:-[a-zA-Z]{2,4})?\/)?(?:artworks|illustrations)\/\d+\/?$/i.test(path)) return true;
     if (/^\/(?:[a-z]{2,3}(?:-[a-zA-Z]{2,4})?\/)?artwork\.php\/?$/i.test(path) && /[?&](?:illust_id|id)=\d+/i.test(search)) return true;
     if (/^\/member_illust\.php\/?$/i.test(path) && /[?&]illust_id=\d+/i.test(search)) return true;
+    return false;
+  }
+
+  // 小说详情页（单篇小说正文）：同样应用标签黑名单与小说 http(s) 规则。
+  function isNovelDetailPage() {
+    const path = String(location.pathname || '');
+    const search = String(location.search || '');
+    if (/^\/(?:[a-z]{2,3}(?:-[a-zA-Z]{2,4})?\/)?novel\/show\.php\/?$/i.test(path) && /[?&]id=\d+(?:&|$)/i.test(search)) return true;
+    if (/^\/(?:[a-z]{2,3}(?:-[a-zA-Z]{2,4})?\/)?novels?\/\d+\/?$/i.test(path)) return true;
     return false;
   }
 
@@ -849,11 +909,31 @@
     if (byTag) hideCard(target, '标签：' + byTag, { url: location.href });
   }
 
+  function findNovelDetailHideTarget() {
+    // 手机触屏版经典结构；新版/桌面结构回退 main、root 或 app。
+    return document.querySelector('.novel-details-view') ||
+      document.querySelector('main, [role="main"]') ||
+      document.querySelector('[class*="novel-detail"]') ||
+      document.getElementById('root') || document.getElementById('app') || null;
+  }
+
+  function evaluateNovelDetailPage() {
+    if (!isNovelDetailPage()) return;
+    const target = findNovelDetailHideTarget();
+    if (!target || target.dataset.phHidden === '1') return;
+    const info = getCardTags(target);
+    const byTag = findBannedTag(info.lookup);
+    if (byTag) { hideCard(target, '标签：' + byTag, { url: location.href }); return; }
+    const buyHit = findPurchaseHit(target, false);
+    if (buyHit) hideCard(target, '购买推销：' + buyHit, { url: location.href });
+  }
+
   function processRoot(root) {
     if (!root || root.nodeType !== 1) return;
     if (root.closest && root.closest('#' + UI_HOST_ID)) return;
     harvestReactArtworkData(root);
     if (isArtworkDetailPage()) { evaluateDetailPage(); return; }
+    if (isNovelDetailPage()) { evaluateNovelDetailPage(); return; }
     try {
       const cards = collectCards(root);
       root.querySelectorAll(TAG_LINK_SEL).forEach(function (a) {
@@ -892,7 +972,7 @@
     const shown = list.slice(0, 3).map(function (t) {
       return t.length > 12 ? t.slice(0, 11) + '…' : t;
     });
-    return shown.join('、') + (list.length > 3 ? ' 等' : '');
+    return shown.join(tr('listSep')) + (list.length > 3 ? tr('listMore') : '');
   }
 
   // 批量写入已经拆好的关键词：只保存/重扫一次，撤销时只移除本次新增项
@@ -911,8 +991,8 @@
       added.push(tag);
     }
     if (!added.length) {
-      if (duplicates.length === 1) showToast('「' + duplicates[0] + '」已在自定义黑名单');
-      else if (duplicates.length > 1) showToast('这 ' + duplicates.length + ' 个关键词均已在自定义黑名单');
+      if (duplicates.length === 1) showToast(tr('dupOne', [duplicates[0]]));
+      else if (duplicates.length > 1) showToast(tr('dupMany', [duplicates.length]));
       return added;
     }
 
@@ -920,11 +1000,11 @@
     rescan();
     renderPanel();
     let message = added.length === 1
-      ? '已拉黑「' + added[0] + '」'
-      : '已拉黑 ' + added.length + ' 个关键词：' + previewKeywords(added);
-    if (duplicates.length) message += '（跳过 ' + duplicates.length + ' 个重复项）';
+      ? tr('blockedOne', [added[0]])
+      : tr('blockedMany', [added.length, previewKeywords(added)]);
+    if (duplicates.length) message += tr('skipped', [duplicates.length]);
     showToast(message, {
-      label: '撤销',
+      label: tr('undo'),
       fn: function () {
         const addedSet = new Set(added.map(normalizeTag));
         userTags = userTags.filter(function (t) { return !addedSet.has(normalizeTag(t)); });
@@ -933,8 +1013,8 @@
         rescan();
         renderPanel();
         showToast(added.length === 1
-          ? '已取消拉黑「' + added[0] + '」'
-          : '已撤销本次拉黑的 ' + added.length + ' 个关键词');
+          ? tr('unblockedOne', [added[0]])
+          : tr('undoneMany', [added.length]));
       }
     });
     return added;
@@ -961,26 +1041,26 @@
     unhideAll();
     rescan();
     renderPanel();
-    if (!silent) showToast('已取消拉黑「' + cleanRaw(raw) + '」');
+    if (!silent) showToast(tr('unblockedOne', [cleanRaw(raw)]));
     return true;
   }
 
   function clearUserTags() {
-    if (!userTags.length) { showToast('没有自定义标签'); return; }
+    if (!userTags.length) { showToast(tr('clearNoTags')); return; }
     const prev = userTags.slice();
     userTags = [];
     saveUserTags();
     unhideAll();
     rescan();
     renderPanel();
-    showToast('已清空自定义黑名单', {
-      label: '撤销',
+    showToast(tr('cleared'), {
+      label: tr('undo'),
       fn: function () {
         userTags = dedupeTags(prev);
         saveUserTags();
         rescan();
         renderPanel();
-        showToast('已恢复自定义黑名单');
+        showToast(tr('restored'));
       }
     });
   }
@@ -1064,28 +1144,28 @@
 
   const SKELETON = [
     '<style>' + CSS + '</style>',
-    '<button id="ph-fab" class="fab" type="button" title="标签黑名单（可拖动，Alt+B）" aria-label="标签黑名单（可拖动）">🚫</button>',
+    '<button id="ph-fab" class="fab" type="button" title="' + tr('fabTitle') + '" aria-label="' + tr('fabAria') + '">🚫</button>',
     '<div id="ph-panel" class="panel" hidden>',
-    '  <div class="panel-head"><span class="panel-title">标签黑名单</span><span class="panel-ver">v' + VERSION + '</span><button id="ph-log-open" class="panel-log-btn" type="button" title="查看最近100条过滤日志">📜 日志</button><button id="ph-close" class="icon-btn" type="button" aria-label="关闭">✕</button></div>',
-    '  <div class="panel-hint">长按任意标签，或选中标签文字后点「拉黑」。标签包含关键词即隐藏；点 × 可移除。</div>',
-    '  <div class="panel-sec panel-sec-row"><span>自定义 <span id="ph-user-count" class="count"></span></span><button id="ph-tags-toggle" class="tags-toggle" type="button" aria-controls="ph-user-tags" aria-expanded="true">收起</button></div>',
+    '  <div class="panel-head"><span class="panel-title">' + tr('panelTitle') + '</span><span class="panel-ver">v' + VERSION + '</span><button id="ph-log-open" class="panel-log-btn" type="button" title="' + tr('logOpenTitle') + '">' + tr('logOpen') + '</button><button id="ph-close" class="icon-btn" type="button" aria-label="' + tr('closeAria') + '">✕</button></div>',
+    '  <div class="panel-hint">' + tr('panelHint') + '</div>',
+    '  <div class="panel-sec panel-sec-row"><span>' + tr('customLabel') + ' <span id="ph-user-count" class="count"></span></span><button id="ph-tags-toggle" class="tags-toggle" type="button" aria-controls="ph-user-tags" aria-expanded="true">' + tr('tagsCollapse') + '</button></div>',
     '  <div id="ph-user-tags" class="chips"></div>',
     '  <div class="panel-setting">',
-    '    <label class="setting-label" for="ph-artwork-interval">插画轮询间隔</label>',
-    '    <div class="setting-row"><input id="ph-artwork-interval" type="number" min="' + ARTWORK_INTERVAL_MIN + '" max="' + ARTWORK_INTERVAL_MAX + '" step="100" inputmode="numeric"><span class="setting-unit">毫秒 / 张</span><button id="ph-artwork-interval-save" type="button">保存</button></div>',
-    '    <div class="setting-hint">允许 0–1500ms，默认 800ms，推荐 500–1200ms。仅在插画标签缺失时串行补取；间隔越大越不容易触发访问限制。</div>',
+    '    <label class="setting-label" for="ph-artwork-interval">' + tr('intervalLabel') + '</label>',
+    '    <div class="setting-row"><input id="ph-artwork-interval" type="number" min="' + ARTWORK_INTERVAL_MIN + '" max="' + ARTWORK_INTERVAL_MAX + '" step="100" inputmode="numeric"><span class="setting-unit">' + tr('intervalUnit') + '</span><button id="ph-artwork-interval-save" type="button">' + tr('save') + '</button></div>',
+    '    <div class="setting-hint">' + tr('intervalHint') + '</div>',
     '  </div>',
-    '  <div class="panel-add"><input id="ph-input" type="text" maxlength="40" placeholder="手动输入标签…" autocomplete="off"><button id="ph-add-btn" type="button">添加</button></div>',
-    '  <div class="panel-foot"><button id="ph-clear" type="button" class="link-btn">清空自定义</button><button id="ph-rescan" type="button" class="link-btn">重新扫描</button></div>',
+    '  <div class="panel-add"><input id="ph-input" type="text" maxlength="40" placeholder="' + tr('inputPlaceholder') + '" autocomplete="off"><button id="ph-add-btn" type="button">' + tr('add') + '</button></div>',
+    '  <div class="panel-foot"><button id="ph-clear" type="button" class="link-btn">' + tr('clearCustom') + '</button><button id="ph-rescan" type="button" class="link-btn">' + tr('rescan') + '</button></div>',
     '</div>',
-    '<div id="ph-log-view" class="log-view" role="dialog" aria-modal="true" aria-label="过滤日志" hidden>',
-    '  <div class="log-head"><span class="log-title">过滤日志</span><span id="ph-log-count" class="log-count"></span><button id="ph-log-close" class="icon-btn" type="button" aria-label="关闭日志">✕</button></div>',
-    '  <div class="log-tools"><button id="ph-log-refresh" class="log-btn" type="button" title="刷新当前网页并重新生成日志">刷新</button><button id="ph-log-clear" class="log-btn danger" type="button">清除</button><span class="log-tip">仅本次启用 · 最多 100 条</span></div>',
-    '  <div id="ph-log-columns" class="log-columns"><span>网址</span><span>过滤原因</span><span>时间</span></div>',
+    '<div id="ph-log-view" class="log-view" role="dialog" aria-modal="true" aria-label="' + tr('logDialogAria') + '" hidden>',
+    '  <div class="log-head"><span class="log-title">' + tr('logTitle') + '</span><span id="ph-log-count" class="log-count"></span><button id="ph-log-close" class="icon-btn" type="button" aria-label="' + tr('logCloseAria') + '">✕</button></div>',
+    '  <div class="log-tools"><button id="ph-log-refresh" class="log-btn" type="button" title="' + tr('refreshTitle') + '">' + tr('refresh') + '</button><button id="ph-log-clear" class="log-btn danger" type="button">' + tr('clear') + '</button><span class="log-tip">' + tr('logTip') + '</span></div>',
+    '  <div id="ph-log-columns" class="log-columns"><span>' + tr('colUrl') + '</span><span>' + tr('colReason') + '</span><span>' + tr('colTime') + '</span></div>',
     '  <div id="ph-log-body" class="log-body"><div id="ph-log-lines" class="log-lines"></div></div>',
     '</div>',
-    '<button id="ph-pill" class="pill" type="button" hidden><span>🚫</span><span id="ph-pill-label">拉黑</span></button>',
-    '<div id="ph-toast" class="toast" hidden><span id="ph-toast-text"></span><button id="ph-undo" type="button" hidden>撤销</button></div>'
+    '<button id="ph-pill" class="pill" type="button" hidden><span>🚫</span><span id="ph-pill-label">' + tr('pillBlock') + '</span></button>',
+    '<div id="ph-toast" class="toast" hidden><span id="ph-toast-text"></span><button id="ph-undo" type="button" hidden>' + tr('undo') + '</button></div>'
   ].join('\n');
 
   let pillTag = '';
@@ -1100,10 +1180,10 @@
   function applyTagsCollapsedState() {
     if (!ui) return;
     ui.userTagsEl.hidden = tagsCollapsed;
-    ui.tagsToggle.textContent = tagsCollapsed ? '展开' : '收起';
+    ui.tagsToggle.textContent = tagsCollapsed ? tr('tagsExpand') : tr('tagsCollapse');
     ui.tagsToggle.setAttribute('aria-expanded', tagsCollapsed ? 'false' : 'true');
-    ui.tagsToggle.setAttribute('aria-label', tagsCollapsed ? '展开自定义标签' : '收起自定义标签');
-    ui.tagsToggle.title = tagsCollapsed ? '展开自定义标签' : '收起自定义标签';
+    ui.tagsToggle.setAttribute('aria-label', tagsCollapsed ? tr('tagsExpandAria') : tr('tagsCollapseAria'));
+    ui.tagsToggle.title = tagsCollapsed ? tr('tagsExpandAria') : tr('tagsCollapseAria');
   }
 
   function setTagsCollapsed(collapsed) {
@@ -1259,7 +1339,7 @@
       e.preventDefault(); e.stopPropagation();
       setTagsCollapsed(!tagsCollapsed);
     });
-    ui.rescanBtn.addEventListener('click', function () { unhideAll(); rescan(); showToast('已重新扫描页面'); });
+    ui.rescanBtn.addEventListener('click', function () { unhideAll(); rescan(); showToast(tr('rescanDone')); });
     ui.clearBtn.addEventListener('click', function () { clearUserTags(); });
     ui.metaSave.addEventListener('click', function () { saveArtworkIntervalFromInput(); });
     ui.metaInterval.addEventListener('keydown', function (e) {
@@ -1314,7 +1394,7 @@
     const n = Number(raw);
     if (raw === '' || !Number.isFinite(n)) {
       ui.metaInterval.value = String(artworkFetchIntervalMs);
-      showToast('请输入有效的轮询间隔（毫秒）');
+      showToast(tr('invalidInterval'));
       return;
     }
     const rounded = Math.round(n);
@@ -1327,11 +1407,11 @@
       artworkFetchTimer = setTimeout(pumpArtworkFetchQueue, artworkFetchIntervalMs);
     }
     if (next !== rounded) {
-      showToast('轮询间隔已调整为 ' + next + 'ms（允许 ' + ARTWORK_INTERVAL_MIN + '–' + ARTWORK_INTERVAL_MAX + 'ms）');
+      showToast(tr('intervalAdjusted', [next, ARTWORK_INTERVAL_MIN, ARTWORK_INTERVAL_MAX]));
     } else if (next < 500 || next > 1200) {
-      showToast('插画轮询间隔已设为 ' + next + 'ms；推荐 500–1200ms');
+      showToast(tr('intervalSetRecommended', [next]));
     } else {
-      showToast('插画轮询间隔已设为 ' + next + 'ms');
+      showToast(tr('intervalSet', [next]));
     }
   }
 
@@ -1351,7 +1431,7 @@
     if (!count) {
       const em = document.createElement('div');
       em.className = 'log-empty';
-      em.textContent = '暂无过滤日志';
+      em.textContent = tr('emptyLogs');
       ui.logLines.appendChild(em);
       return;
     }
@@ -1365,7 +1445,7 @@
       urlCell.className = 'log-url';
       urlCell.textContent = entry.url;
       urlCell.title = entry.url;
-      urlCell.setAttribute('aria-label', '展开或折叠网址：' + entry.url);
+      urlCell.setAttribute('aria-label', tr('expandUrlAria', [entry.url]));
       urlCell.setAttribute('aria-expanded', 'false');
       urlCell.addEventListener('click', function (e) {
         e.preventDefault(); e.stopPropagation();
@@ -1405,8 +1485,8 @@
     b.type = 'button';
     b.className = 'chip-x';
     b.textContent = '×';
-    b.title = '移除「' + tag + '」';
-    b.setAttribute('aria-label', '移除 ' + tag);
+    b.title = tr('removeTitle', [tag]);
+    b.setAttribute('aria-label', tr('removeAria', [tag]));
     b.addEventListener('click', function (e) {
       e.preventDefault(); e.stopPropagation(); removeTag(tag);
     });
@@ -1420,7 +1500,7 @@
     if (!userTags.length) {
       const em = document.createElement('div');
       em.className = 'empty';
-      em.textContent = '还没有自定义标签。长按标签或选中文字试试。';
+      em.textContent = tr('emptyTags');
       ui.userTagsEl.appendChild(em);
     } else {
       userTags.forEach(function (t) { ui.userTagsEl.appendChild(makeChip(t)); });
@@ -1435,7 +1515,7 @@
     undoAction = action && typeof action.fn === 'function' ? action.fn : null;
     if (undoAction) {
       ui.undo.hidden = false;
-      ui.undo.textContent = action.label || '撤销';
+      ui.undo.textContent = action.label || tr('undo');
     } else {
       ui.undo.hidden = true;
     }
@@ -1664,11 +1744,11 @@
     pillTag = sourceText;
     if (keywords.length === 1) {
       const tag = keywords[0];
-      ui.pillLabel.textContent = '拉黑「' + (tag.length > 16 ? tag.slice(0, 15) + '…' : tag) + '」';
+      ui.pillLabel.textContent = tr('pillBlockOne', [tag.length > 16 ? tag.slice(0, 15) + '…' : tag]);
       ui.pill.title = tag;
     } else {
-      ui.pillLabel.textContent = '拉黑 ' + keywords.length + ' 个关键词';
-      ui.pill.title = keywords.join('、');
+      ui.pillLabel.textContent = tr('pillBlockMany', [keywords.length]);
+      ui.pill.title = keywords.join(tr('listSep'));
     }
     ui.pill.hidden = false;
     const pw = ui.pill.offsetWidth || 180;
@@ -1799,6 +1879,7 @@
       artworkMetaCount: ARTWORK_META_CACHE.size,
       artworkIntervalMs: artworkFetchIntervalMs,
       logCount: filterLogs.length,
+      language: UI_ENGLISH ? 'en' : 'zh',
       hideStyleReady: !!document.getElementById(HIDE_STYLE_ID)
     };
   }
@@ -1807,6 +1888,7 @@
   function exposeDebugApi() {
     window.__pixivHide = {
       version: VERSION,
+      language: UI_ENGLISH ? 'en' : 'zh',
       addTag: function (t) { return addTag(t); },
       addTags: function (t) { return addKeywords(t); },
       removeTag: function (t) { return removeTag(t); },
