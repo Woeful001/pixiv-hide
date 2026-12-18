@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pixiv 标签屏蔽
 // @namespace    https://github.com/woeful001/pixiv-hide
-// @version      4.10.0
+// @version      4.10.1
 // @description  仅手机端运行（PC 桌面浏览器不启用）：隐藏含自定义关键词的小说/插画标签、含 http 链接的小说；悬浮球可拖动并可查看最近100条过滤日志，长按或选中长串自动拆词批量拉黑
 // @author       woeful001 (modified from elpsycongroo)
 // @license      MIT
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '4.10.0';
+  const VERSION = '4.10.1';
   const UI_HOST_ID = 'pixiv-hide-ui-3';
   const HIDE_STYLE_ID = 'pixiv-hide-3-page-style';
   const USER_TAGS_KEY = 'pixiv-hide-3.userTags';
@@ -997,13 +997,12 @@
     .fab{position:fixed;right:14px;bottom:88px;width:36px;height:36px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(28,28,36,.78);color:#fff;font:16px/34px system-ui,sans-serif;text-align:center;cursor:grab;opacity:.5;transition:opacity .15s;pointer-events:auto;backdrop-filter:blur(6px);z-index:2;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
     .fab:hover{opacity:1}
     .fab.dragging{cursor:grabbing;opacity:1;transition:none}
-    .fab-log{position:fixed;right:56px;bottom:90px;width:32px;height:32px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(28,28,36,.82);color:#fff;font:15px/30px system-ui,sans-serif;text-align:center;cursor:pointer;opacity:.82;transition:opacity .15s,transform .15s;pointer-events:auto;backdrop-filter:blur(6px);z-index:2;touch-action:manipulation;user-select:none;-webkit-user-select:none}
-    .fab-log:hover{opacity:1;transform:scale(1.05)}
-    .fab-log:active{transform:scale(.94)}
     .panel{position:fixed;right:14px;bottom:132px;width:min(304px,calc(100vw - 28px));max-height:min(64vh,540px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:#17171c;color:#e9e9ee;border:1px solid #35353f;border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.5);padding:0 12px 10px;font:13px/1.5 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;pointer-events:auto;z-index:3}
     .panel-head{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:6px;margin:0 -12px 4px;padding:12px 12px 8px;background:#17171c;border-bottom:1px solid #2c2c37;border-radius:14px 14px 0 0}
     .panel-title{font-weight:700;font-size:14px;color:#fff}
     .panel-ver{font-size:11px;color:#8b8b98;margin-right:auto}
+    .panel-log-btn{border:1px solid #3c3c4b;background:#24242e;color:#d7e2fa;border-radius:7px;padding:2px 8px;font:11px/1.5 inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+    .panel-log-btn:hover{color:#fff;background:#30303d;border-color:#555568}
     .icon-btn{background:transparent;border:0;color:#9a9aa8;font-size:14px;line-height:1;padding:2px 4px;cursor:pointer;border-radius:6px}
     .icon-btn:hover{color:#fff;background:#2a2a33}
     .panel-hint{color:#9a9aa8;font-size:12px;line-height:1.55;margin-bottom:10px}
@@ -1049,18 +1048,25 @@
     .log-btn:hover{background:#30303d;color:#fff}
     .log-btn.danger{color:#ffb4be;border-color:#5a3540}
     .log-tip{font-size:11px;color:#8b8b98;margin-left:auto;white-space:nowrap}
-    .log-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:8px 12px;background:#101015;user-select:text;-webkit-user-select:text}
+    .log-columns{flex:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr) 78px 128px;column-gap:8px;align-items:center;padding:7px 12px;background:#1e1e27;border-bottom:1px solid #343442;color:#b9bfd0;font-size:11px;font-weight:700;line-height:1.5}
+    .log-columns span:nth-child(2),.log-columns span:nth-child(3){padding-left:8px;border-left:1px solid #3a3a47}
+    .log-columns span:last-child{text-align:right}
+    .log-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 12px 6px;background:#101015;user-select:text;-webkit-user-select:text}
     .log-lines{display:flex;flex-direction:column}
-    .log-line{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;color:#d7dce8;padding:6px 2px;border-bottom:1px solid #22222c;overflow-wrap:anywhere;word-break:break-all;white-space:normal}
+    .log-line{display:grid;grid-template-columns:minmax(0,1fr) 78px 128px;column-gap:8px;align-items:start;font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;color:#d7dce8;padding:6px 0;border-bottom:1px solid #22222c}
+    .log-url{display:block;min-width:0;width:100%;padding:0;border:0;background:transparent;color:#9fc3ff;font:inherit;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .log-url:hover{color:#c9dfff;text-decoration:underline}
+    .log-line.expanded .log-url{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-all}
+    .log-reason{padding-left:8px;border-left:1px solid #262633;color:#ffd28a;overflow-wrap:anywhere}
+    .log-time{padding-left:8px;border-left:1px solid #262633;text-align:right;white-space:nowrap;color:#9da3b3;font-size:11px;line-height:1.75}
     .log-empty{color:#777785;font-size:12px;padding:22px 4px;text-align:center}
   `;
 
   const SKELETON = [
     '<style>' + CSS + '</style>',
     '<button id="ph-fab" class="fab" type="button" title="标签黑名单（可拖动，Alt+B）" aria-label="标签黑名单（可拖动）">🚫</button>',
-    '<button id="ph-log-btn" class="fab-log" type="button" title="查看过滤日志（最近100条）" aria-label="查看过滤日志">📜</button>',
     '<div id="ph-panel" class="panel" hidden>',
-    '  <div class="panel-head"><span class="panel-title">标签黑名单</span><span class="panel-ver">v' + VERSION + '</span><button id="ph-close" class="icon-btn" type="button" aria-label="关闭">✕</button></div>',
+    '  <div class="panel-head"><span class="panel-title">标签黑名单</span><span class="panel-ver">v' + VERSION + '</span><button id="ph-log-open" class="panel-log-btn" type="button" title="查看最近100条过滤日志">📜 日志</button><button id="ph-close" class="icon-btn" type="button" aria-label="关闭">✕</button></div>',
     '  <div class="panel-hint">长按任意标签，或选中标签文字后点「拉黑」。标签包含关键词即隐藏；点 × 可移除。</div>',
     '  <div class="panel-sec panel-sec-row"><span>自定义 <span id="ph-user-count" class="count"></span></span><button id="ph-tags-toggle" class="tags-toggle" type="button" aria-controls="ph-user-tags" aria-expanded="true">收起</button></div>',
     '  <div id="ph-user-tags" class="chips"></div>',
@@ -1074,7 +1080,8 @@
     '</div>',
     '<div id="ph-log-view" class="log-view" role="dialog" aria-modal="true" aria-label="过滤日志" hidden>',
     '  <div class="log-head"><span class="log-title">过滤日志</span><span id="ph-log-count" class="log-count"></span><button id="ph-log-close" class="icon-btn" type="button" aria-label="关闭日志">✕</button></div>',
-    '  <div class="log-tools"><button id="ph-log-refresh" class="log-btn" type="button">刷新</button><button id="ph-log-clear" class="log-btn danger" type="button">清除</button><span class="log-tip">仅本次启用 · 最多 100 条</span></div>',
+    '  <div class="log-tools"><button id="ph-log-refresh" class="log-btn" type="button" title="刷新当前网页并重新生成日志">刷新</button><button id="ph-log-clear" class="log-btn danger" type="button">清除</button><span class="log-tip">仅本次启用 · 最多 100 条</span></div>',
+    '  <div id="ph-log-columns" class="log-columns"><span>网址</span><span>过滤原因</span><span>时间</span></div>',
     '  <div id="ph-log-body" class="log-body"><div id="ph-log-lines" class="log-lines"></div></div>',
     '</div>',
     '<button id="ph-pill" class="pill" type="button" hidden><span>🚫</span><span id="ph-pill-label">拉黑</span></button>',
@@ -1123,36 +1130,7 @@
     ui.fab.style.top = p.y + 'px';
     ui.fab.style.right = 'auto';
     ui.fab.style.bottom = 'auto';
-    positionLogButton();
     return p;
-  }
-
-  function positionLogButton() {
-    if (!ui || !ui.logBtn) return;
-    const fr = ui.fab.getBoundingClientRect();
-    const bw = ui.logBtn.offsetWidth || 32;
-    const bh = ui.logBtn.offsetHeight || 32;
-    const vw = window.innerWidth || document.documentElement.clientWidth || 360;
-    const vh = window.innerHeight || document.documentElement.clientHeight || 640;
-    const gap = 6;
-    const margin = 4;
-    let left = fr.left - bw - gap;
-    let top = fr.top + (fr.height - bh) / 2;
-    if (left < margin) {
-      left = fr.right + gap;
-      top = fr.top + (fr.height - bh) / 2;
-    }
-    if (left + bw > vw - margin) {
-      left = fr.left + (fr.width - bw) / 2;
-      top = fr.top - bh - gap;
-      if (top < margin) top = fr.bottom + gap;
-    }
-    left = Math.max(margin, Math.min(left, vw - bw - margin));
-    top = Math.max(margin, Math.min(top, vh - bh - margin));
-    ui.logBtn.style.left = left + 'px';
-    ui.logBtn.style.top = top + 'px';
-    ui.logBtn.style.right = 'auto';
-    ui.logBtn.style.bottom = 'auto';
   }
 
   function loadFabPosition() {
@@ -1232,7 +1210,7 @@
     ui = {
       host: host, root: root,
       fab: q('ph-fab'), panel: q('ph-panel'), close: q('ph-close'),
-      logBtn: q('ph-log-btn'), logView: q('ph-log-view'), logCount: q('ph-log-count'),
+      logOpen: q('ph-log-open'), logView: q('ph-log-view'), logCount: q('ph-log-count'),
       logLines: q('ph-log-lines'), logBody: q('ph-log-body'),
       logRefresh: q('ph-log-refresh'), logClear: q('ph-log-clear'), logClose: q('ph-log-close'),
       userTagsEl: q('ph-user-tags'), userCount: q('ph-user-count'), tagsToggle: q('ph-tags-toggle'),
@@ -1258,8 +1236,7 @@
     window.addEventListener('pointercancel', onFabPointerCancel);
     window.addEventListener('resize', keepFabInViewport);
     ui.close.addEventListener('click', function () { togglePanel(false); });
-    ui.logBtn.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
-    ui.logBtn.addEventListener('click', function (e) {
+    ui.logOpen.addEventListener('click', function (e) {
       e.preventDefault(); e.stopPropagation();
       toggleLogView(true);
     });
@@ -1270,6 +1247,8 @@
     ui.logRefresh.addEventListener('click', function (e) {
       e.preventDefault(); e.stopPropagation();
       renderFilterLogs();
+      // “刷新”重载当前网页：脚本重新启用、内存日志重新初始化，再由在线过滤生成新日志。
+      try { location.reload(); } catch (err) { /* ignore */ }
     });
     ui.logClear.addEventListener('click', function (e) {
       e.preventDefault(); e.stopPropagation();
@@ -1319,7 +1298,6 @@
     ui.metaInterval.value = String(artworkFetchIntervalMs);
     const savedFabPos = loadFabPosition();
     if (savedFabPos) applyFabPosition(savedFabPos.x, savedFabPos.y);
-    else positionLogButton();
     renderFilterLogs();
     return ui;
   }
@@ -1377,11 +1355,30 @@
       ui.logLines.appendChild(em);
       return;
     }
-    // 最新日志排在最上面，每条文本严格为：网址 + 空格 + 过滤原因 + 空格 + 时间。
+    // 最新日志排在最上面；界面用三列表格展示，长网址默认省略并可点击展开/折叠。
     for (let i = filterLogs.length - 1; i >= 0; i--) {
+      const entry = filterLogs[i];
       const row = document.createElement('div');
       row.className = 'log-line';
-      row.textContent = filterLogs[i].line;
+      const urlCell = document.createElement('button');
+      urlCell.type = 'button';
+      urlCell.className = 'log-url';
+      urlCell.textContent = entry.url;
+      urlCell.title = entry.url;
+      urlCell.setAttribute('aria-label', '展开或折叠网址：' + entry.url);
+      urlCell.setAttribute('aria-expanded', 'false');
+      urlCell.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        const expanded = row.classList.toggle('expanded');
+        urlCell.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      });
+      const reasonCell = document.createElement('span');
+      reasonCell.className = 'log-reason';
+      reasonCell.textContent = entry.reason;
+      const timeCell = document.createElement('span');
+      timeCell.className = 'log-time';
+      timeCell.textContent = entry.time;
+      row.append(urlCell, reasonCell, timeCell);
       ui.logLines.appendChild(row);
     }
     ui.logBody.scrollTop = 0;
