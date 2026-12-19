@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pixiv 标签屏蔽
 // @namespace    https://github.com/woeful001/pixiv-hide
-// @version      4.11.2
+// @version      4.12.0
 // @description  仅手机端运行（PC 桌面浏览器不启用）：隐藏含自定义关键词的小说/插画标签、含 http 链接的小说；悬浮球可拖动并可查看最近100条过滤日志，长按或选中长串自动拆词批量拉黑。系统非中文自动切换英文界面 / Mobile only; automatically uses English UI on non-Chinese systems.
 // @author       woeful001 (modified from elpsycongroo)
 // @license      MIT
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '4.11.2';
+  const VERSION = '4.12.0';
 
   // 界面语言跟随手机系统主语言：zh / zh-CN / zh-Hans / zh-TW 等用中文，其他语言自动用英文。
   const SYSTEM_LANGUAGE = String(navigator.language || (navigator.languages && navigator.languages[0]) || 'zh-CN').trim();
@@ -29,6 +29,9 @@
       fabTitle: '标签黑名单（可拖动，Alt+B）', fabAria: '标签黑名单（可拖动）', panelTitle: '标签黑名单', closeAria: '关闭',
       logOpenTitle: '查看最近100条过滤日志', logOpen: '📜 日志',
       panelHint: '长按任意标签，或选中标签文字后点「拉黑」。标签包含关键词即隐藏；点 × 可移除。',
+      linkFilterLabel: '小说链接过滤', linkFilterOn: '已开启', linkFilterOff: '已关闭',
+      linkFilterTitleOn: '当前已开启，点击关闭链接过滤', linkFilterTitleOff: '当前已关闭，点击开启链接过滤',
+      linkFilterEnabledToast: '已开启小说链接过滤', linkFilterDisabledToast: '已关闭小说链接过滤',
       customLabel: '自定义', tagsCollapse: '收起', tagsExpand: '展开', tagsCollapseAria: '收起自定义标签', tagsExpandAria: '展开自定义标签',
       intervalLabel: '插画轮询间隔', intervalUnit: '毫秒 / 张', save: '保存',
       intervalHint: '允许 0–1500ms，默认 800ms，推荐 500–1200ms。仅在插画标签缺失时串行补取；间隔越大越不容易触发访问限制。',
@@ -48,6 +51,9 @@
       fabTitle: 'Tag blocklist (draggable, Alt+B)', fabAria: 'Tag blocklist (draggable)', panelTitle: 'Tag Blocklist', closeAria: 'Close',
       logOpenTitle: 'View the latest 100 filter log entries', logOpen: '📜 Logs',
       panelHint: 'Long-press any tag, or select tag text and tap “Block”. A tag containing a keyword is hidden; tap × to remove it.',
+      linkFilterLabel: 'Novel link filtering', linkFilterOn: 'On', linkFilterOff: 'Off',
+      linkFilterTitleOn: 'Currently on. Tap to turn off link filtering', linkFilterTitleOff: 'Currently off. Tap to turn on link filtering',
+      linkFilterEnabledToast: 'Novel link filtering enabled', linkFilterDisabledToast: 'Novel link filtering disabled',
       customLabel: 'Custom', tagsCollapse: 'Collapse', tagsExpand: 'Expand', tagsCollapseAria: 'Collapse custom tags', tagsExpandAria: 'Expand custom tags',
       intervalLabel: 'Illustration polling interval', intervalUnit: 'ms / work', save: 'Save',
       intervalHint: 'Allowed: 0–1500ms; default: 800ms; recommended: 500–1200ms. Only used when illustration tags are missing. Larger intervals reduce the chance of rate limiting.',
@@ -77,7 +83,17 @@
   const FAB_POS_KEY = 'pixiv-hide-3.fabPos';
   const ARTWORK_INTERVAL_KEY = 'pixiv-hide-3.metaIntervalMs';
   const TAGS_COLLAPSED_KEY = 'pixiv-hide-3.tagsCollapsed';
+  const LINK_FILTER_KEY = 'pixiv-hide-3.linkFilter';
   const FILTER_LOG_LIMIT = 100;
+
+  // 小说 http(s) 链接过滤开关：没有保存过时默认开启；只保存 '1' / '0'。
+  function loadLinkFilterEnabled() {
+    try {
+      const raw = localStorage.getItem(LINK_FILTER_KEY);
+      return raw !== '0' && raw !== 'false';
+    } catch (e) { return true; }
+  }
+  let linkFilterEnabled = loadLinkFilterEnabled();
 
   // 仅手机端运行：m/touch 域名直接启用；www/pixiv 上只有手机 UA 才启用，其余直接退出。
   const pageHost = String(location.hostname || '').toLowerCase();
@@ -967,6 +983,7 @@
   }
 
   function findPurchaseHit(card, illustrationOverride, options) {
+    if (!linkFilterEnabled) return '';
     const illustration = typeof illustrationOverride === 'boolean'
       ? illustrationOverride
       : !!(card && card.nodeType === 1 && isIllustrationCard(card));
@@ -1076,20 +1093,22 @@
     const byTag = findBannedTag(tagLookup);
     if (byTag) { hideCard(card, '标签：' + byTag); return; }
 
-    // 2) 小说购买链接一刀切 http；插画不做内购/域名过滤（扫描整张卡片全文和全部 href）
-    const buyHit = findPurchaseHit(card, illustration);
-    if (buyHit) { hideCard(card, '购买推销：' + buyHit); return; }
+    // 2) 小说购买链接一刀切 http；可在面板中关闭。插画不做内购/域名过滤（扫描整张卡片全文和全部 href）
+    if (linkFilterEnabled) {
+      const buyHit = findPurchaseHit(card, illustration);
+      if (buyHit) { hideCard(card, '购买推销：' + buyHit); return; }
 
-    // 2.5) 小说卡片 DOM 常不渲染简介正文：用页面内嵌/响应元数据或缺失时的低速兜底判断 description 是否含 http(s)。
-    if (!illustration) {
-      const novelId = novelIdFromCard(card);
-      if (novelId) {
-        const novelMeta = NOVEL_META_CACHE.get(novelId);
-        if (novelMeta && novelMeta.state === 'done' && novelMeta.hasHttp) {
-          hideCard(card, '购买推销：http');
-          return;
+      // 2.5) 小说卡片 DOM 常不渲染简介正文：用页面内嵌/响应元数据或缺失时的低速兜底判断 description 是否含 http(s)。
+      if (!illustration) {
+        const novelId = novelIdFromCard(card);
+        if (novelId) {
+          const novelMeta = NOVEL_META_CACHE.get(novelId);
+          if (novelMeta && novelMeta.state === 'done' && novelMeta.hasHttp) {
+            hideCard(card, '购买推销：http');
+            return;
+          }
+          if (!novelMeta || novelMeta.state !== 'done') scheduleNovelFetch(novelId, card);
         }
-        if (!novelMeta || novelMeta.state !== 'done') scheduleNovelFetch(novelId, card);
       }
     }
 
@@ -1138,6 +1157,7 @@
     const info = getCardTags(target);
     const byTag = findBannedTag(info.lookup);
     if (byTag) { hideCard(target, '标签：' + byTag, { url: location.href }); return; }
+    if (!linkFilterEnabled) return;
     const buyHit = findPurchaseHit(target, false, { novelDetail: true });
     if (buyHit) hideCard(target, '购买推销：' + buyHit, { url: location.href });
   }
@@ -1176,6 +1196,27 @@
 
   function rescan() {
     if (document.body) processRoot(document.body);
+  }
+
+  function renderLinkFilterState() {
+    if (!ui || !ui.linkToggle) return;
+    const on = linkFilterEnabled;
+    ui.linkToggle.textContent = on ? tr('linkFilterOn') : tr('linkFilterOff');
+    ui.linkToggle.title = on ? tr('linkFilterTitleOn') : tr('linkFilterTitleOff');
+    ui.linkToggle.setAttribute('aria-checked', on ? 'true' : 'false');
+    ui.linkToggle.classList.toggle('on', on);
+  }
+
+  function setLinkFilterEnabled(next) {
+    const enabled = !!next;
+    if (enabled === linkFilterEnabled) return;
+    linkFilterEnabled = enabled;
+    try { localStorage.setItem(LINK_FILTER_KEY, enabled ? '1' : '0'); } catch (e) { /* ignore */ }
+    renderLinkFilterState();
+    // 关闭后立即恢复仅因 http 隐藏的卡片/详情，随后只按仍生效的标签黑名单重新扫描；开启则相反。
+    unhideAll();
+    rescan();
+    showToast(enabled ? tr('linkFilterEnabledToast') : tr('linkFilterDisabledToast'));
   }
 
   // =========================================================================
@@ -1300,6 +1341,11 @@
     .icon-btn{background:transparent;border:0;color:#9a9aa8;font-size:14px;line-height:1;padding:2px 4px;cursor:pointer;border-radius:6px}
     .icon-btn:hover{color:#fff;background:#2a2a33}
     .panel-hint{color:#9a9aa8;font-size:12px;line-height:1.55;margin-bottom:10px}
+    .panel-rule{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 9px;padding:8px 10px;border:1px solid #30303d;border-radius:9px;background:#1d1d25}
+    .rule-label{font-size:12px;color:#d7d7e2;font-weight:600}
+    .rule-toggle{min-width:68px;border:1px solid #444455;background:#282833;color:#b9b9c6;border-radius:999px;padding:3px 11px;font:12px/1.45 inherit;font-weight:700;cursor:pointer;white-space:nowrap;touch-action:manipulation}
+    .rule-toggle.on{border-color:#2f8f65;background:#173f31;color:#c9ffe2}
+    .rule-toggle:active{transform:scale(.97)}
     .panel-sec{font-size:12px;color:#b9b9c6;font-weight:600;margin:10px 0 6px}
     .panel-sec-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
     .tags-toggle{border:1px solid #3c3c4b;background:#24242e;color:#c9c9d6;border-radius:6px;padding:1px 7px;font:11px/1.5 inherit;font-weight:500;cursor:pointer;white-space:nowrap}
@@ -1362,6 +1408,7 @@
     '<div id="ph-panel" class="panel" hidden>',
     '  <div class="panel-head"><span class="panel-title">' + tr('panelTitle') + '</span><span class="panel-ver">v' + VERSION + '</span><button id="ph-log-open" class="panel-log-btn" type="button" title="' + tr('logOpenTitle') + '">' + tr('logOpen') + '</button><button id="ph-close" class="icon-btn" type="button" aria-label="' + tr('closeAria') + '">✕</button></div>',
     '  <div class="panel-hint">' + tr('panelHint') + '</div>',
+    '  <div class="panel-rule"><span class="rule-label">' + tr('linkFilterLabel') + '</span><button id="ph-link-filter-toggle" class="rule-toggle" type="button" role="switch" aria-checked="true">' + tr('linkFilterOn') + '</button></div>',
     '  <div class="panel-sec panel-sec-row"><span>' + tr('customLabel') + ' <span id="ph-user-count" class="count"></span></span><button id="ph-tags-toggle" class="tags-toggle" type="button" aria-controls="ph-user-tags" aria-expanded="true">' + tr('tagsCollapse') + '</button></div>',
     '  <div id="ph-user-tags" class="chips"></div>',
     '  <div class="panel-setting">',
@@ -1504,6 +1551,7 @@
     ui = {
       host: host, root: root,
       fab: q('ph-fab'), panel: q('ph-panel'), close: q('ph-close'),
+      linkToggle: q('ph-link-filter-toggle'),
       logOpen: q('ph-log-open'), logView: q('ph-log-view'), logCount: q('ph-log-count'),
       logLines: q('ph-log-lines'), logBody: q('ph-log-body'),
       logRefresh: q('ph-log-refresh'), logClear: q('ph-log-clear'), logClose: q('ph-log-close'),
@@ -1530,6 +1578,10 @@
     window.addEventListener('pointercancel', onFabPointerCancel);
     window.addEventListener('resize', keepFabInViewport);
     ui.close.addEventListener('click', function () { togglePanel(false); });
+    ui.linkToggle.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      setLinkFilterEnabled(!linkFilterEnabled);
+    });
     ui.logOpen.addEventListener('click', function (e) {
       e.preventDefault(); e.stopPropagation();
       toggleLogView(true);
@@ -1590,6 +1642,7 @@
 
     document.documentElement.appendChild(host);
     ui.metaInterval.value = String(artworkFetchIntervalMs);
+    renderLinkFilterState();
     const savedFabPos = loadFabPosition();
     if (savedFabPos) applyFabPosition(savedFabPos.x, savedFabPos.y);
     renderFilterLogs();
@@ -2057,6 +2110,15 @@
           artworkFetchTimer = setTimeout(pumpArtworkFetchQueue, artworkFetchIntervalMs);
         }
       }
+      if (e.key === LINK_FILTER_KEY || e.key === null) {
+        const next = loadLinkFilterEnabled();
+        if (next !== linkFilterEnabled) {
+          linkFilterEnabled = next;
+          renderLinkFilterState();
+          unhideAll();
+          rescan();
+        }
+      }
       if (e.key !== USER_TAGS_KEY && e.key !== null) return;
       userTags = loadUserTags();
       unhideAll();
@@ -2092,6 +2154,7 @@
       reasons: reasons,
       artworkMetaCount: ARTWORK_META_CACHE.size,
       novelMetaCount: NOVEL_META_CACHE.size,
+      linkFilterEnabled: linkFilterEnabled,
       artworkIntervalMs: artworkFetchIntervalMs,
       logCount: filterLogs.length,
       language: UI_ENGLISH ? 'en' : 'zh',
