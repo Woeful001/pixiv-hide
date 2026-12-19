@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Pixiv 标签屏蔽
 // @namespace    https://github.com/woeful001/pixiv-hide
-// @version      4.11.1
+// @version      4.11.2
 // @description  仅手机端运行（PC 桌面浏览器不启用）：隐藏含自定义关键词的小说/插画标签、含 http 链接的小说；悬浮球可拖动并可查看最近100条过滤日志，长按或选中长串自动拆词批量拉黑。系统非中文自动切换英文界面 / Mobile only; automatically uses English UI on non-Chinese systems.
 // @author       woeful001 (modified from elpsycongroo)
 // @license      MIT
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '4.11.1';
+  const VERSION = '4.11.2';
 
   // 界面语言跟随手机系统主语言：zh / zh-CN / zh-Hans / zh-TW 等用中文，其他语言自动用英文。
   const SYSTEM_LANGUAGE = String(navigator.language || (navigator.languages && navigator.languages[0]) || 'zh-CN').trim();
@@ -929,7 +929,44 @@
     return /https?:\/\//i.test(compact);
   }
 
-  function findPurchaseHit(card, illustrationOverride) {
+  // 判断一个 <a> 是否真的是正文/卡片里的 http(s) 外链：
+  // 同源站内链接、站内登录/注册/返回地址等相对链接不算；jump.php 外链跳转算。
+  function isPurchaseLinkAnchor(a, novelDetailMode) {
+    const raw = String((a && a.getAttribute && a.getAttribute('href')) || '').trim();
+    if (!raw) return false;
+    if (novelDetailMode) {
+      // 详情主体包含整页框架：排除导航/分享/社交/登录注册组件，避免把页面按钮误当正文链接。
+      if (a.closest && a.closest('header, footer, nav, aside, [role="navigation"], [role="banner"], [role="contentinfo"]')) return false;
+      let node = a;
+      while (node && node.nodeType === 1) {
+        const cls = String(node.className || '');
+        const id = String(node.id || '');
+        if (/share|social|login|signup/i.test(cls + ' ' + id)) return false;
+        if (node.matches && node.matches('.novel-details-view, main, article, [role="main"]')) break;
+        node = node.parentElement;
+      }
+      // 兜底识别没有 share 类名的常见社交分享 intent 链接。
+      if (/^https?:\/\/(?:www\.)?(?:twitter\.com|x\.com|pawoo\.net)\/(?:intent|share)(?:\/|\?|$)/i.test(raw)) return false;
+    }
+    // 绝对 http(s) 链接或协议相对 //host/...：同源站内链接不算，jump.php 外链跳转除外。
+    if (/^(?:https?:)?\/\//i.test(raw)) {
+      try {
+        const u = new URL(raw, location.href);
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+        const isJump = /\/jump\.php$/i.test(u.pathname);
+        const isPixivHost = /(?:^|\.)pixiv\.net$/i.test(u.hostname);
+        if (!isJump && (isPixivHost || u.origin === location.origin)) return false;
+        return true;
+      } catch (e) {
+        return /^https?:\/\//i.test(raw);
+      }
+    }
+    // 站内相对跳转只认 Pixiv 的 jump.php。其它相对链接即使查询参数里带编码后的 https（如登录 return_to）也不算。
+    if (/^\/jump\.php(?:\?|$)/i.test(raw)) return true;
+    return false;
+  }
+
+  function findPurchaseHit(card, illustrationOverride, options) {
     const illustration = typeof illustrationOverride === 'boolean'
       ? illustrationOverride
       : !!(card && card.nodeType === 1 && isIllustrationCard(card));
@@ -937,8 +974,9 @@
     const cardText = card ? String(card.innerText || card.textContent || '') : '';
     if (containsHttpLike(cardText.normalize('NFKC'))) return 'http';
     const anchors = card && card.querySelectorAll ? card.querySelectorAll('a[href]') : [];
+    const novelDetailMode = !!(options && options.novelDetail);
     for (const a of anchors) {
-      if (containsHttpLike(a.getAttribute('href') || '')) return 'http';
+      if (isPurchaseLinkAnchor(a, novelDetailMode)) return 'http';
     }
     return '';
   }
@@ -1100,7 +1138,7 @@
     const info = getCardTags(target);
     const byTag = findBannedTag(info.lookup);
     if (byTag) { hideCard(target, '标签：' + byTag, { url: location.href }); return; }
-    const buyHit = findPurchaseHit(target, false);
+    const buyHit = findPurchaseHit(target, false, { novelDetail: true });
     if (buyHit) hideCard(target, '购买推销：' + buyHit, { url: location.href });
   }
 
